@@ -791,6 +791,7 @@ section { padding: 100px 24px; }
     <a href="#" class="logo">Orbi<span>Farm</span><sup style="font-size:0.45em; vertical-align:super; margin-left:1px;">®</sup></a>
     <ul class="nav-links" id="navLinks">
       <li><a href="#technology" data-i18n="nav.technology">Technology</a></li>
+      <li><a href="technology.html" data-explainer-link data-i18n="nav.explained">Explained</a></li>
       <li><a href="#advantages" data-i18n="nav.advantages">Advantages</a></li>
       <li><a href="#calculator" data-i18n="nav.calculator">Calculator</a></li>
       <li><a href="#contact" data-i18n="nav.contact">Contact</a></li>
@@ -868,6 +869,7 @@ section { padding: 100px 24px; }
       <div class="section-label" data-i18n="tech.label">How It Works</div>
       <h2 data-i18n="tech.title">Revolutionary Growing Technology</h2>
       <p data-i18n="tech.subtitle">Our patented, conveyor-based continuous production concept maximises growing area within minimal floor space, enabling industrial-scale production of high-value crops.</p>
+      <p style="margin-top:22px;"><a href="technology.html" class="btn btn-primary" style="animation:none;" data-explainer-link data-i18n="tech.explainerCta">Watch the animated explainer</a></p>
     </div>
 
     <!-- Interactive 3D Loop Module -->
@@ -1425,7 +1427,7 @@ const LANG = {
     "calc.unlock": "Unlock all 59 plants & full KPIs", "calc.morePlants": "54 more plants (registration required)",
     "reg.title": "Unlock Full Calculator", "reg.subtitle": "Register to access all 59 plants and detailed KPIs.", "reg.button": "Unlock Full Access",
     "calc.disclaimer": "Values are projections based on default parameters. Open the full tool for detailed analysis.",
-    "nav.invest": "Invest", "nav.press": "Press",
+    "nav.invest": "Invest", "nav.press": "Press", "nav.explained": "Explained", "tech.explainerCta": "Watch the animated explainer",
     "news.tag": "New", "news.pill": "OrbiFarm and DOT Holding agree on a joint venture for North Africa and the Gulf region",
     "news.label": "Press Release, 18 November 2026", "news.title": "OrbiFarm and DOT Holding Agree on a Joint Venture",
     "news.lead": "OrbiFarm GmbH and Dot Holding S.A.E., Cairo, have signed an agreement to establish a joint venture in Egypt. Based in Cairo, it will utilise and market the OrbiFarm® technology for food and medicinal plants in North Africa and the Gulf region. It starts with first client projects in the region and will then build its own production farm in the Greater Cairo area.",
@@ -1484,7 +1486,7 @@ const LANG = {
     "calc.unlock": "Alle 59 Pflanzen & alle KPIs freischalten", "calc.morePlants": "54 weitere Pflanzen (Registrierung erforderlich)",
     "reg.title": "Kalkulator freischalten", "reg.subtitle": "Registrieren Sie sich f\u00fcr Zugang zu allen 59 Pflanzen und detaillierten KPIs.", "reg.button": "Vollen Zugang freischalten",
     "calc.disclaimer": "Werte sind Projektionen auf Basis der Standardparameter. \u00d6ffnen Sie das vollst\u00e4ndige Tool f\u00fcr detaillierte Analysen.",
-    "nav.invest": "Investieren", "nav.press": "Presse",
+    "nav.invest": "Investieren", "nav.press": "Presse", "nav.explained": "Erkl\u00e4rt", "tech.explainerCta": "Animierten Erkl\u00e4rfilm ansehen",
     "news.tag": "Neu", "news.pill": "OrbiFarm und DOT Holding vereinbaren Joint Venture für Nordafrika und die Golfregion",
     "news.label": "Pressemitteilung, 18. November 2026", "news.title": "OrbiFarm und DOT Holding vereinbaren Joint Venture",
     "news.lead": "Die OrbiFarm GmbH und die Dot Holding S.A.E., Kairo, haben einen Vertrag über die Gründung eines gemeinsamen Unternehmens in Ägypten unterzeichnet. Das Joint Venture mit Sitz in Kairo wird die OrbiFarm®-Technologie für Nutz- und Arzneipflanzen in Nordafrika sowie der Golfregion einsetzen und vermarkten. Es startet mit ersten Kundenprojekten in der Region und errichtet danach eine eigene Produktionsfarm im Großraum Kairo.",
@@ -1525,6 +1527,7 @@ function setLanguage(lang) {
   document.documentElement.lang = lang;
   document.querySelectorAll('a[data-news-link]').forEach(a => { a.href = 'joint-venture-dot.html?lang=' + lang; });
   document.querySelectorAll('a[data-privacy-link]').forEach(a => { a.href = 'privacy.html?lang=' + lang; });
+  document.querySelectorAll('a[data-explainer-link]').forEach(a => { a.href = 'technology.html?lang=' + lang; });
   try { populatePlantSelect(); } catch (e) {}
   if (window.renderPressPreview) window.renderPressPreview();
   updateCalc();
