@@ -333,7 +333,7 @@ a:hover { color: #66ffa6; }
   <div class="hero-inner">
     <div class="hero-badge" data-i18n="hero.badge">Media Coverage</div>
     <h1><span class="highlight" data-i18n="hero.title">Press & Media</span></h1>
-    <p data-i18n="hero.subtitle">Latest coverage and articles about OrbiFarm®</p>
+    <p data-i18n="hero.subtitle">Coverage of OrbiFarm® and the indoor farming industry</p>
     <div class="article-count" id="articleCount"></div>
   </div>
 </section>
@@ -366,7 +366,7 @@ const LANG = {
     "nav.invest": "Invest",
     "hero.badge": "Media Coverage",
     "hero.title": "Press & Media",
-    "hero.subtitle": "Latest coverage and articles about OrbiFarm®",
+    "hero.subtitle": "Coverage of OrbiFarm® and the indoor farming industry",
     "press.empty": "No articles found.",
     "press.count": "articles",
     "footer.rights": "All rights reserved.",
@@ -379,7 +379,7 @@ const LANG = {
     "nav.invest": "Investieren",
     "hero.badge": "Medienberichterstattung",
     "hero.title": "Presse & Medien",
-    "hero.subtitle": "Aktuelle Berichterstattung und Artikel \u00fcber OrbiFarm®",
+    "hero.subtitle": "Berichte \u00fcber OrbiFarm® und die Indoor-Farming-Branche",
     "press.empty": "Keine Artikel gefunden.",
     "press.count": "Artikel",
     "footer.rights": "Alle Rechte vorbehalten.",
@@ -459,6 +459,20 @@ function renderArticles(articles) {
   document.querySelectorAll('.press-item.reveal').forEach(el => observer.observe(el));
 }
 
+// ==================== LANGUAGE FILTER ====================
+// The press list carries German and English articles only. The news feed sometimes
+// returns other languages, so every entry is checked here before it is shown.
+const KNOWN_WORDS = new Set('the of and to in a is for on with that as by at from are this it be has have was were an will its their more than new how what can not but or which about into over after says our you your we they der die das und ist nicht mit für von den dem ein eine auf im zu zum zur sich auch wie bei aus nach wird werden sind hat über als oder aber noch nur wir sie dass durch um am vom mehr'.split(' '));
+const FOREIGN_WORDS = new Set('yang dan di dengan untuk dalam pada adalah dari secara atas ini itu el la los las del que para con una por le les des et pour dans une sur avec het een van voor niet il gli della che per nel não uma com ve bir için'.split(' '));
+function isGermanOrEnglish(article) {
+  const text = ((article.title || '') + ' ' + (article.description || '')).toLowerCase();
+  if (/[\u0400-\u04ff\u0590-\u06ff\u0900-\u0e7f\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(text)) return false;
+  const words = text.match(/[a-z\u00e0-\u00ff]+/g) || [];
+  let known = 0, foreign = 0;
+  words.forEach(w => { if (KNOWN_WORDS.has(w)) known++; else if (FOREIGN_WORDS.has(w)) foreign++; });
+  return known >= foreign;
+}
+
 // ==================== FETCH DATA ====================
 fetch('press-data.json')
   .then(res => {
@@ -466,7 +480,7 @@ fetch('press-data.json')
     return res.json();
   })
   .then(data => {
-    window._pressArticles = data.articles || data;
+    window._pressArticles = (data.articles || data).filter(isGermanOrEnglish);
     renderArticles(window._pressArticles);
   })
   .catch(err => {
