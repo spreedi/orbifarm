@@ -1043,9 +1043,6 @@ section { padding: 100px 24px; }
         <line x1="690" y1="260" x2="775" y2="260" stroke="#4fc3f7" stroke-width="1" stroke-dasharray="3 3" opacity="0.3"/>
         <text x="450" y="475" fill="#4fc3f7" font-size="10" text-anchor="middle" opacity="0.6" data-i18n-text="loop.reservoir">Nutrient Reservoir</text>
         <text x="260" y="260" fill="#81c784" font-size="10" text-anchor="middle" opacity="0.5" data-i18n-text="loop.belt">Conveyor Belt</text>
-
-        <!-- Direction indicator -->
-        <text x="450" y="30" fill="#e8f5e9" font-size="12" text-anchor="middle" font-weight="600" opacity="0.5">&#x2190; &#x1F331; &#x2192; &#x1F33F; &#x2192; &#x1F33E; &#x2192;</text>
       </svg>
     </div>
 
@@ -1330,7 +1327,7 @@ section { padding: 100px 24px; }
       <p data-i18n="press.empty">No articles available yet.</p>
     </div>
     <div style="text-align:center; margin-top:40px;">
-      <a href="press.html" class="btn btn-primary" style="animation:none;" data-i18n="press.viewAll">View All Articles →</a>
+      <a href="press.html" class="btn btn-primary" style="animation:none;" data-i18n="press.viewAll">View All Articles</a>
     </div>
   </div>
 </section>
@@ -1364,7 +1361,7 @@ section { padding: 100px 24px; }
     <div class="footer-copy">&copy; 2026 OrbiFarm® GmbH. <span data-i18n="footer.rights">All rights reserved.</span></div>
     <div class="footer-links">
       <a href="#imprint" data-i18n="footer.imprint">Imprint</a>
-      <a href="#" onclick="document.getElementById('privacyModal').style.display='flex';return false;" data-i18n="footer.privacy">Privacy Policy</a>
+      <a href="privacy.html" data-privacy-link data-i18n="footer.privacy">Privacy Policy</a>
       <a href="press.html" data-i18n="footer.press">Press</a>
     </div>
   </div>
@@ -1383,37 +1380,6 @@ section { padding: 100px 24px; }
       <input type="email" id="regEmail" placeholder="Email *" required>
       <button type="submit" class="btn btn-primary" style="animation:none;"><span data-i18n="reg.button">Unlock Full Access</span></button>
     </form>
-  </div>
-</div>
-
-<!-- ==================== PRIVACY POLICY MODAL ==================== -->
-<div class="modal-overlay" id="privacyModal" style="display:none; align-items:center; justify-content:center;">
-  <div class="modal-card" style="max-width:700px; max-height:80vh; overflow-y:auto; text-align:left; font-size:0.875rem; line-height:1.7;">
-    <button class="modal-close" onclick="document.getElementById('privacyModal').style.display='none'">&#x2715;</button>
-    <h3 data-i18n="privacy.title">Datenschutzerkl&auml;rung</h3>
-    <div id="privacyContent">
-      <p><strong>1. Verantwortlicher</strong><br>
-      OrbiFarm&reg; GmbH, An den Kiefern 7, 14974 Ludwigsfelde<br>
-      E-Mail: jan.bredack(at)orbi.farm</p>
-
-      <p><strong>2. Erhebung und Speicherung personenbezogener Daten</strong><br>
-      Beim Besuch unserer Website werden automatisch Informationen an den Server unserer Website gesendet. Diese Informationen werden tempor&auml;r in einem sog. Logfile gespeichert. Folgende Informationen werden dabei ohne Ihr Zutun erfasst: IP-Adresse, Datum und Uhrzeit des Zugriffs, Name und URL der abgerufenen Datei, Website, von der aus der Zugriff erfolgt (Referrer-URL), verwendeter Browser und ggf. das Betriebssystem Ihres Rechners sowie der Name Ihres Access-Providers.</p>
-
-      <p><strong>3. Kontaktformular &amp; Registrierung</strong><br>
-      Wenn Sie uns per Kontaktformular Anfragen zukommen lassen oder sich f&uuml;r den Crop Calculator registrieren, werden Ihre Angaben (Name, Unternehmen, E-Mail-Adresse) zum Zwecke der Bearbeitung der Anfrage und f&uuml;r den Fall von Anschlussfragen bei uns gespeichert. Diese Daten geben wir nicht ohne Ihre Einwilligung weiter. Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. b DSGVO.</p>
-
-      <p><strong>4. Weitergabe von Daten</strong><br>
-      Eine &Uuml;bermittlung Ihrer pers&ouml;nlichen Daten an Dritte zu anderen als den im Folgenden aufgef&uuml;hrten Zwecken findet nicht statt. Wir geben Ihre pers&ouml;nlichen Daten nur an Dritte weiter, wenn Sie Ihre nach Art. 6 Abs. 1 S. 1 lit. a DSGVO ausdr&uuml;ckliche Einwilligung dazu erteilt haben oder die Weitergabe nach Art. 6 Abs. 1 S. 1 lit. f DSGVO zur Wahrung unserer berechtigten Interessen zul&auml;ssig ist.</p>
-
-      <p><strong>5. Hosting (GitHub Pages)</strong><br>
-      Diese Website wird &uuml;ber GitHub Pages gehostet. Anbieter ist die GitHub Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, USA. Details zur Datenverarbeitung finden Sie in der Datenschutzerkl&auml;rung von GitHub: github.com/privacy.</p>
-
-      <p><strong>6. Ihre Rechte</strong><br>
-      Sie haben das Recht auf Auskunft, Berichtigung, L&ouml;schung, Einschr&auml;nkung der Verarbeitung, Daten&uuml;bertragbarkeit und Widerspruch. Wenn Sie glauben, dass die Verarbeitung Ihrer Daten gegen das Datenschutzrecht verst&ouml;&szlig;t, k&ouml;nnen Sie sich bei einer Aufsichtsbeh&ouml;rde beschweren.</p>
-
-      <p><strong>7. Aktualit&auml;t</strong><br>
-      Stand: M&auml;rz 2026</p>
-    </div>
   </div>
 </div>
 
@@ -1468,7 +1434,7 @@ const LANG = {
     "news.quote": "“North Africa and the Gulf region are our first markets outside Europe for scaling up our technology internationally.”",
     "news.quoteBy": "Jan Bredack, founder and managing director of OrbiFarm GmbH",
     "news.cta": "Read the press release", "news.pdf": "Download PDF",
-    "press.label": "In the Press", "press.title": "Media Coverage", "press.subtitle": "Latest coverage and articles about OrbiFarm®.", "press.viewAll": "View All Articles →", "press.empty": "No articles available yet.",
+    "press.label": "In the Press", "press.title": "Media Coverage", "press.subtitle": "Latest coverage and articles about OrbiFarm®.", "press.viewAll": "View All Articles", "press.empty": "No articles available yet.",
     "invest.label": "Investor Relations", "invest.title": "Invest in OrbiFarm\u00ae",
     "invest.subtitle": "A platform business backed by Fraunhofer-validated technology and worldwide patent protection. Figures and terms are available in the protected investor area.",
     "invest.cta": "Information for Investors",
@@ -1527,7 +1493,7 @@ const LANG = {
     "news.quote": "„Nordafrika und die Golfregion sind für uns die ersten Märkte außerhalb Europas, um unsere Technologie international zu skalieren.“",
     "news.quoteBy": "Jan Bredack, Gründer und Geschäftsführer der OrbiFarm GmbH",
     "news.cta": "Zur Pressemitteilung", "news.pdf": "PDF herunterladen",
-    "press.label": "In der Presse", "press.title": "Medienberichterstattung", "press.subtitle": "Aktuelle Berichterstattung und Artikel \u00fcber OrbiFarm®.", "press.viewAll": "Alle Artikel anzeigen →", "press.empty": "Noch keine Artikel verf\u00fcgbar.",
+    "press.label": "In der Presse", "press.title": "Medienberichterstattung", "press.subtitle": "Aktuelle Berichterstattung und Artikel \u00fcber OrbiFarm®.", "press.viewAll": "Alle Artikel anzeigen", "press.empty": "Noch keine Artikel verf\u00fcgbar.",
     "invest.label": "Investor Relations", "invest.title": "Investieren Sie in OrbiFarm\u00ae",
     "invest.subtitle": "Ein Plattformgesch\u00e4ft auf Basis Fraunhofer-validierter Technologie mit weltweitem Patentschutz. Zahlen und Konditionen finden Sie im gesch\u00fctzten Investorenbereich.",
     "invest.cta": "Informationen f\u00fcr Investoren",
@@ -1558,6 +1524,8 @@ function setLanguage(lang) {
   });
   document.documentElement.lang = lang;
   document.querySelectorAll('a[data-news-link]').forEach(a => { a.href = 'joint-venture-dot.html?lang=' + lang; });
+  document.querySelectorAll('a[data-privacy-link]').forEach(a => { a.href = 'privacy.html?lang=' + lang; });
+  try { populatePlantSelect(); } catch (e) {}
   if (window.renderPressPreview) window.renderPressPreview();
   updateCalc();
 }
@@ -1690,11 +1658,11 @@ function populatePlantSelect() {
   const prevVal = sel.value;
   if (isUnlocked) {
     const groups = [
-      { cat: 'Pharma',      label: '\uD83E\uDDEC Pharma' },
-      { cat: 'Food',        label: '\uD83C\uDF3F Food' },
-      { cat: 'Microgreens', label: '\uD83C\uDF31 Microgreens' },
-      { cat: 'Baby Leaves', label: '\uD83E\uDD6C Baby Leaves' },
-      { cat: 'Trees',       label: '\uD83C\uDF33 Trees' }
+      { cat: 'Pharma',      label: 'Pharma' },
+      { cat: 'Food',        label: 'Food' },
+      { cat: 'Microgreens', label: 'Microgreens' },
+      { cat: 'Baby Leaves', label: 'Baby Leaves' },
+      { cat: 'Trees',       label: 'Trees' }
     ];
     const names = Object.keys(PLANTS).sort();
     let html = '';
@@ -1711,7 +1679,7 @@ function populatePlantSelect() {
     FREE_PLANTS.forEach(n => { if (PLANTS[n]) html += '<option value="' + n + '">' + n + '</option>'; });
     const moreText = LANG[currentLang] && LANG[currentLang]['calc.morePlants'] ? LANG[currentLang]['calc.morePlants'] : '54 more plants (registration required)';
     html += '<option disabled>\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500</option>';
-    html += '<option disabled>\uD83D\uDD12 ' + moreText + '</option>';
+    html += '<option disabled>' + moreText + '</option>';
     sel.innerHTML = html;
   }
   if (prevVal && PLANTS[prevVal]) sel.value = prevVal;
@@ -1733,7 +1701,7 @@ function applyGating() {
       if (!card.querySelector('.lock-badge')) {
         const badge = document.createElement('span');
         badge.className = 'lock-badge';
-        badge.textContent = '\uD83D\uDD12';
+        badge.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
         card.appendChild(badge);
       }
     }

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy Policy | OrbiFarm®</title>
+<meta name="description" content="Privacy policy of OrbiFarm GmbH for the website orbi.farm.">
+<link rel="canonical" href="https://orbi.farm/privacy.html">
+<meta name="robots" content="index, follow">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/images/favicon-512.png" type="image/png" sizes="512x512">
+<link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg-dark: #080d0a;
+  --bg-section: #0c1410;
+  --bg-card: #121e17;
+  --accent: #00c853;
+  --accent-glow: rgba(0, 200, 83, 0.15);
+  --text: #e8f5e9;
+  --text-muted: #a7b3ab;
+  --text-dim: #74827a;
+  --text-body: #c5dcc8;
+  --border: #1a2e22;
+  --border-accent: #1f3d28;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --radius: 12px;
+  --max-w: 1200px;
+  --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+html { scroll-behavior: smooth; }
+body { font-family: var(--font); background: var(--bg-dark); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+a { color: var(--accent); text-decoration: none; transition: color var(--transition); }
+a:hover { color: #66ffa6; }
+
+.navbar { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; background: rgba(8, 13, 10, 0.85); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); padding: 0 24px; }
+.navbar-inner { max-width: var(--max-w); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.logo { font-size: 1.5rem; font-weight: 700; color: var(--text); letter-spacing: -0.5px; }
+.logo span { color: var(--accent); }
+.nav-links { display: flex; gap: 28px; align-items: center; list-style: none; }
+.nav-links a { color: var(--text-muted); font-size: 0.9rem; font-weight: 500; }
+.nav-links a:hover { color: var(--accent); }
+.lang-toggle { display: flex; background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; font-size: 0.8rem; }
+.lang-btn { padding: 5px 12px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; font-weight: 600; transition: all var(--transition); font-family: var(--font); }
+.lang-btn.active { background: var(--accent); color: var(--bg-dark); }
+
+.article { max-width: 760px; margin: 0 auto; padding: 128px 24px 72px; }
+.article-back { display: inline-block; font-size: 0.88rem; color: var(--text-muted); margin-bottom: 28px; }
+.article-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 14px; }
+.article h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.5px; margin-bottom: 18px; text-wrap: balance; }
+.article-sub { font-size: 1.15rem; color: var(--text-muted); line-height: 1.55; margin-bottom: 36px; padding-bottom: 32px; border-bottom: 1px solid var(--border); }
+.article h2 { font-size: 1.2rem; font-weight: 700; margin: 36px 0 12px; }
+.article p { color: var(--text-body); font-size: 1.04rem; line-height: 1.75; margin-bottom: 18px; }
+.article p strong { color: var(--text); }
+.dateline { color: var(--text); font-weight: 600; }
+.quote { border-left: 3px solid var(--accent); background: var(--bg-section); border-radius: 0 var(--radius) var(--radius) 0; padding: 22px 26px; margin: 28px 0; }
+.quote p { margin-bottom: 14px; }
+.quote p:last-of-type { margin-bottom: 0; }
+.quote-by { display: block; margin-top: 16px; font-size: 0.9rem; color: var(--text-muted); font-weight: 600; }
+.article-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 26px; margin-top: 40px; }
+.article-box h2 { margin-top: 0; }
+.article-box p { font-size: 0.96rem; margin-bottom: 0; }
+.article-box p + h2 { margin-top: 26px; }
+.article-actions { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 36px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 26px; border-radius: 10px; font-size: 0.98rem; font-weight: 600; cursor: pointer; transition: all var(--transition); font-family: var(--font); }
+.btn-primary { background: var(--accent); color: var(--bg-dark); }
+.btn-primary:hover { background: #66ffa6; color: var(--bg-dark); }
+.btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border-accent); }
+.btn-outline:hover { border-color: var(--accent); background: var(--accent-glow); color: var(--accent); }
+
+.footer { border-top: 1px solid var(--border); padding: 28px 24px; }
+.footer-inner { max-width: var(--max-w); margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: var(--text-dim); }
+.footer-links { display: flex; gap: 20px; }
+.footer-links a { color: var(--text-dim); }
+.footer-links a:hover { color: var(--accent); }
+
+[data-lang] { display: none; }
+html[lang="en"] [data-lang="en"], html[lang="de"] [data-lang="de"] { display: block; }
+html[lang="en"] span[data-lang="en"], html[lang="de"] span[data-lang="de"] { display: inline; }
+
+@media (max-width: 640px) {
+  .navbar { padding: 0 16px; }
+  .nav-links { gap: 14px; }
+  .nav-links .nav-hide { display: none; }
+  .article { padding: 104px 16px 56px; }
+  .quote { padding: 18px 18px; }
+}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="logo">Orbi<span>Farm</span><sup style="font-size:0.45em; vertical-align:super; margin-left:1px;">®</sup></a>
+    <ul class="nav-links">
+      <li class="nav-hide"><a href="index.html"><span data-lang="en">Home</span><span data-lang="de">Startseite</span></a></li>
+      <li><a href="press.html"><span data-lang="en">Press</span><span data-lang="de">Presse</span></a></li>
+      <li>
+        <div class="lang-toggle">
+          <button class="lang-btn active" onclick="setLanguage('en')">EN</button>
+          <button class="lang-btn" onclick="setLanguage('de')">DE</button>
+        </div>
+      </li>
+    </ul>
+  </div>
+</nav>
+
+<main class="article">
+
+  <article data-lang="en">
+    <a href="index.html" class="article-back">Back to home</a>
+    <span class="article-label">Legal</span>
+    <h1>Privacy Policy</h1>
+
+    <h2>1. Controller</h2>
+    <p>OrbiFarm® GmbH, An den Kiefern 7, 14974 Ludwigsfelde, Germany<br>Email: jan.bredack(at)orbi.farm</p>
+
+    <h2>2. Hosting and server logs</h2>
+    <p>This website is hosted on GitHub Pages. The provider is GitHub Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, USA. When you open a page, GitHub processes technical data in server logs: IP address, date and time of access, the file requested, the referring page, browser and operating system. GitHub may process this data in the USA.</p>
+    <p>We need this processing to deliver the website securely. The legal basis is Art. 6 (1) (f) GDPR. Details are in the GitHub privacy statement at docs.github.com.</p>
+
+    <h2>3. Contact form and calculator registration</h2>
+    <p>If you use the contact form or register for the crop calculator, we process the data you enter: name, company, email address and, for the contact form, your message. We use it to answer your enquiry and to contact you about it. The legal basis is Art. 6 (1) (b) GDPR and our legitimate interest in handling enquiries under Art. 6 (1) (f) GDPR.</p>
+    <p>The forms are sent through the service Web3Forms (web3forms.com), operated by Web3Creative, India. Web3Forms receives your entries and forwards them to us by email. According to the provider, it uses Amazon Web Services, Cloudflare and Hetzner as infrastructure. To prevent spam, it may pass your IP address and email address to the filter services CleanTalk and Akismet. The provider states that it stores form submissions for a maximum of three years and that transfers from the European Economic Area are covered by Standard Contractual Clauses. Details are in the Web3Forms privacy policy at web3forms.com/privacy.</p>
+
+    <h2>4. Storage in your browser</h2>
+    <p>This website sets no tracking or advertising cookies and uses no analytics service.</p>
+    <p>After you register for the crop calculator, your browser stores two entries in its local storage: a note that you are registered, and the details you entered (name, company, email address, date). They keep the calculator unlocked on your next visit. This data stays on your device. You can delete it at any time in your browser settings.</p>
+    <p>The full calculation tool keeps a note of a successful login until you close the browser tab. If you tick &quot;Remember me&quot; when opening the investor documents, your browser stores an encrypted form of the access code for seven days.</p>
+    <p>This storage is required to provide the functions you requested (Section 25 (2) no. 2 TDDDG).</p>
+
+    <h2>5. External content and links</h2>
+    <p>Fonts, scripts and images are served from our own domain. The press page links to articles on third-party websites. Their operators are responsible for data processing there.</p>
+
+    <h2>6. Disclosure of data</h2>
+    <p>We pass on personal data only to the service providers named in this policy, or if you have consented, or if we are legally obliged to do so.</p>
+
+    <h2>7. Storage period</h2>
+    <p>We delete enquiries once they have been dealt with and the data is no longer needed, unless statutory retention periods apply.</p>
+
+    <h2>8. Your rights</h2>
+    <p>You have the right of access, rectification, erasure, restriction of processing and data portability. You can object to processing that is based on Art. 6 (1) (f) GDPR. To exercise your rights, write to the email address above.</p>
+    <p>You can also lodge a complaint with a supervisory authority. The authority responsible for us is the Brandenburg Commissioner for Data Protection and Access to Information (Landesbeauftragte für den Datenschutz und für das Recht auf Akteneinsicht Brandenburg).</p>
+
+    <h2>9. Version</h2>
+    <p>December 2026</p>
+  </article>
+
+  <article data-lang="de">
+    <a href="index.html" class="article-back">Zurück zur Startseite</a>
+    <span class="article-label">Rechtliches</span>
+    <h1>Datenschutzerklärung</h1>
+
+    <h2>1. Verantwortlicher</h2>
+    <p>OrbiFarm® GmbH, An den Kiefern 7, 14974 Ludwigsfelde<br>E-Mail: jan.bredack(at)orbi.farm</p>
+
+    <h2>2. Hosting und Server-Logfiles</h2>
+    <p>Diese Website wird über GitHub Pages gehostet. Anbieter ist die GitHub Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, USA. Beim Aufruf einer Seite verarbeitet GitHub technische Daten in Server-Logfiles: IP-Adresse, Datum und Uhrzeit des Zugriffs, abgerufene Datei, verweisende Seite, Browser und Betriebssystem. GitHub kann diese Daten in den USA verarbeiten.</p>
+    <p>Wir benötigen diese Verarbeitung, um die Website sicher auszuliefern. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Einzelheiten stehen in der Datenschutzerklärung von GitHub unter docs.github.com.</p>
+
+    <h2>3. Kontaktformular und Registrierung für den Kalkulator</h2>
+    <p>Wenn Sie das Kontaktformular nutzen oder sich für den Crop Calculator registrieren, verarbeiten wir Ihre Angaben: Name, Unternehmen, E-Mail-Adresse und beim Kontaktformular Ihre Nachricht. Wir nutzen sie, um Ihre Anfrage zu beantworten und Sie dazu zu kontaktieren. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO sowie unser berechtigtes Interesse an der Bearbeitung von Anfragen nach Art. 6 Abs. 1 lit. f DSGVO.</p>
+    <p>Die Formulare werden über den Dienst Web3Forms (web3forms.com) versendet, betrieben von Web3Creative, Indien. Web3Forms erhält Ihre Eingaben und leitet sie per E-Mail an uns weiter. Nach Angaben des Anbieters nutzt er Amazon Web Services, Cloudflare und Hetzner als Infrastruktur. Zur Spam-Abwehr kann er Ihre IP-Adresse und E-Mail-Adresse an die Filterdienste CleanTalk und Akismet übermitteln. Der Anbieter gibt an, Formulareingaben höchstens drei Jahre zu speichern und Übermittlungen aus dem Europäischen Wirtschaftsraum über Standardvertragsklauseln abzusichern. Einzelheiten stehen in der Datenschutzerklärung von Web3Forms unter web3forms.com/privacy.</p>
+
+    <h2>4. Speicherung in Ihrem Browser</h2>
+    <p>Diese Website setzt keine Tracking- oder Werbe-Cookies und nutzt keinen Analysedienst.</p>
+    <p>Nach der Registrierung für den Crop Calculator legt Ihr Browser zwei Einträge im lokalen Speicher ab: einen Vermerk, dass Sie registriert sind, und Ihre Angaben (Name, Unternehmen, E-Mail-Adresse, Datum). So bleibt der Kalkulator beim nächsten Besuch freigeschaltet. Diese Daten bleiben auf Ihrem Gerät. Sie können sie jederzeit in den Einstellungen Ihres Browsers löschen.</p>
+    <p>Das vollständige Kalkulationstool merkt sich eine erfolgreiche Anmeldung, bis Sie den Browser-Tab schließen. Wenn Sie beim Öffnen der Investorenunterlagen &quot;Remember me&quot; ankreuzen, speichert Ihr Browser den Zugangscode in verschlüsselter Form für sieben Tage.</p>
+    <p>Diese Speicherung ist erforderlich, um die von Ihnen gewünschten Funktionen bereitzustellen (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
+
+    <h2>5. Externe Inhalte und Links</h2>
+    <p>Schriften, Skripte und Bilder werden von unserer eigenen Domain geladen. Die Presseseite verlinkt auf Artikel fremder Websites. Für die Datenverarbeitung dort sind deren Betreiber verantwortlich.</p>
+
+    <h2>6. Weitergabe von Daten</h2>
+    <p>Wir geben personenbezogene Daten nur an die in dieser Erklärung genannten Dienstleister weiter, oder wenn Sie eingewilligt haben, oder wenn wir gesetzlich dazu verpflichtet sind.</p>
+
+    <h2>7. Speicherdauer</h2>
+    <p>Wir löschen Anfragen, sobald sie erledigt sind und die Daten nicht mehr benötigt werden, soweit keine gesetzlichen Aufbewahrungsfristen bestehen.</p>
+
+    <h2>8. Ihre Rechte</h2>
+    <p>Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit. Einer Verarbeitung auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO können Sie widersprechen. Schreiben Sie dazu an die oben genannte E-Mail-Adresse.</p>
+    <p>Sie können sich außerdem bei einer Aufsichtsbehörde beschweren. Für uns zuständig ist die Landesbeauftragte für den Datenschutz und für das Recht auf Akteneinsicht Brandenburg.</p>
+
+    <h2>9. Stand</h2>
+    <p>Dezember 2026</p>
+  </article>
+
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div>&copy; 2026 OrbiFarm® GmbH. <span data-lang="en">All rights reserved.</span><span data-lang="de">Alle Rechte vorbehalten.</span></div>
+    <div class="footer-links">
+      <a href="index.html#imprint"><span data-lang="en">Imprint</span><span data-lang="de">Impressum</span></a>
+      <a href="press.html"><span data-lang="en">Press</span><span data-lang="de">Presse</span></a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const TITLES = {
+  en: 'Privacy Policy | OrbiFarm®',
+  de: 'Datenschutzerklärung | OrbiFarm®'
+};
+function setLanguage(lang) {
+  if (lang !== 'de') lang = 'en';
+  document.documentElement.lang = lang;
+  document.title = TITLES[lang];
+  document.querySelectorAll('.lang-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.textContent.trim() === lang.toUpperCase());
+  });
+  document.querySelectorAll('a[href^="index.html"]:not([href*="#"])').forEach(a => { a.href = 'index.html' + (lang === 'de' ? '?lang=de' : ''); });
+}
+(function () {
+  const p = new URLSearchParams(location.search).get('lang');
+  setLanguage(p === 'de' ? 'de' : 'en');
+})();
+</script>
+</body>
+</html>

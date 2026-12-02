@@ -311,7 +311,7 @@ a:hover { color: #66ffa6; }
 <!-- ==================== NAVBAR ==================== -->
 <nav class="navbar">
   <div class="navbar-inner">
-    <a href="/" class="logo">Orbi<span>Farm</span>®</a>
+    <a href="/" class="logo">Orbi<span>Farm</span><sup style="font-size:0.45em; vertical-align:super; margin-left:1px;">®</sup></a>
     <ul class="nav-links" id="navLinks">
       <li><a href="/" data-i18n="nav.back">Back to Website</a></li>
       <li><a href="press.html" class="nav-press-active" data-i18n="nav.press">Press</a></li>
@@ -352,7 +352,7 @@ a:hover { color: #66ffa6; }
     <div class="footer-copy">&copy; 2026 OrbiFarm® GmbH. <span data-i18n="footer.rights">All rights reserved.</span></div>
     <div class="footer-links">
       <a href="/#imprint" data-i18n="footer.imprint">Imprint</a>
-      <a href="/#privacy" data-i18n="footer.privacy">Privacy Policy</a>
+      <a href="privacy.html" data-privacy-link data-i18n="footer.privacy">Privacy Policy</a>
     </div>
   </div>
 </footer>
@@ -400,6 +400,7 @@ function setLanguage(lang) {
     if (LANG[lang] && LANG[lang][key]) el.textContent = LANG[lang][key];
   });
   document.documentElement.lang = lang;
+  document.querySelectorAll('a[data-privacy-link]').forEach(a => { a.href = 'privacy.html?lang=' + lang; });
   if (window._pressArticles) renderArticles(window._pressArticles);
 }
 

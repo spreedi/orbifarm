@@ -244,7 +244,7 @@ section p { color: var(--text-muted); }
   <div class="navbar-inner">
     <a href="index.html" class="logo">Orbi<span>Farm</span><sup style="font-size:0.45em; vertical-align:super; margin-left:1px;">&#xAE;</sup></a>
     <ul class="nav-links" id="navLinks">
-      <li><a href="index.html" class="nav-back" data-i18n="nav.back">&#x2190; Back to Website</a></li>
+      <li><a href="index.html" class="nav-back" data-i18n="nav.back">Back to Website</a></li>
       <li><a href="invest-deck/" data-deck-link data-i18n="nav.pitchDeck">Pitch Deck</a></li>
       <li><a href="#invest-now" class="nav-invest-active" data-i18n="nav.investNow">Investor Access</a></li>
       <li>
@@ -408,10 +408,10 @@ section p { color: var(--text-muted); }
   <div class="footer-inner">
     <div class="footer-copy">&copy; 2026 OrbiFarm&#xAE; GmbH. <span data-i18n="footer.rights">All rights reserved.</span></div>
     <div class="footer-links">
-      <a href="index.html" data-i18n="nav.back">&#x2190; Back to Website</a>
+      <a href="index.html" data-i18n="nav.back">Back to Website</a>
       <a href="press.html">Press</a>
       <a href="#imprint" data-i18n="footer.imprint">Imprint</a>
-      <a href="#" onclick="document.getElementById('privacyModal').style.display='flex';return false;" data-i18n="footer.privacy">Privacy Policy</a>
+      <a href="privacy.html" data-privacy-link data-i18n="footer.privacy">Privacy Policy</a>
     </div>
   </div>
 </footer>
@@ -419,11 +419,11 @@ section p { color: var(--text-muted); }
 <script>
 const LANG = {
   en: {
-    "nav.back": "\u2190 Back to Website", "nav.pitchDeck": "Pitch Deck", "nav.investNow": "Investor Access",
+    "nav.back": "Back to Website", "nav.pitchDeck": "Pitch Deck", "nav.investNow": "Investor Access",
     "invest.badge": "Investor Relations",
     "invest.heroTitle1": "Invest in", "invest.heroTitle2": "OrbiFarm\u00ae",
     "invest.heroSubtitle": "A platform business built on Fraunhofer-validated technology and worldwide patent protection. Figures and terms are available in the protected investor area.",
-    "invest.heroCta": "Invest Now \u2193", 
+    "invest.heroCta": "Invest Now", 
 
     "invest.bizLabel": "Business Model", "invest.bizTitle": "Three Revenue Streams",
     "invest.bizSubtitle": "OrbiFarm\u00ae combines hardware sales with recurring service contracts and IP licensing. The result is a scalable platform business.",
@@ -448,14 +448,14 @@ const LANG = {
 
     "imprint.title": "Imprint", "imprint.role": "Managing Director",
     "imprint.registerText": "Amtsgericht Berlin Charlottenburg", "imprint.vatLabel": "Tax ID:",
-    "footer.rights": "All rights reserved.", "footer.imprint": "Imprint",
+    "footer.rights": "All rights reserved.", "footer.imprint": "Imprint", "footer.privacy": "Privacy Policy",
   },
   de: {
-    "nav.back": "\u2190 Zur\u00fcck zur Website", "nav.pitchDeck": "Pitch Deck", "nav.investNow": "Investoren-Zugang",
+    "nav.back": "Zur\u00fcck zur Website", "nav.pitchDeck": "Pitch Deck", "nav.investNow": "Investoren-Zugang",
     "invest.badge": "Investor Relations",
     "invest.heroTitle1": "Investieren Sie in", "invest.heroTitle2": "OrbiFarm\u00ae",
     "invest.heroSubtitle": "Ein Plattformgesch\u00e4ft auf Basis Fraunhofer-validierter Technologie mit weltweitem Patentschutz. Zahlen und Konditionen finden Sie im gesch\u00fctzten Investorenbereich.",
-    "invest.heroCta": "Jetzt investieren \u2193", 
+    "invest.heroCta": "Jetzt investieren", 
 
     "invest.bizLabel": "Gesch\u00e4ftsmodell", "invest.bizTitle": "Drei Erl\u00f6sstr\u00f6me",
     "invest.bizSubtitle": "OrbiFarm\u00ae kombiniert Hardwareverkauf mit wiederkehrenden Servicevertr\u00e4gen und IP-Lizenzierung. Das ergibt ein skalierbares Plattformgesch\u00e4ft.",
@@ -480,7 +480,7 @@ const LANG = {
 
     "imprint.title": "Impressum", "imprint.role": "Gesch\u00e4ftsf\u00fchrer",
     "imprint.registerText": "Amtsgericht Berlin Charlottenburg", "imprint.vatLabel": "Steuer ID:",
-    "footer.rights": "Alle Rechte vorbehalten.", "footer.imprint": "Impressum",
+    "footer.rights": "Alle Rechte vorbehalten.", "footer.imprint": "Impressum", "footer.privacy": "Datenschutz",
   }
 };
 
@@ -496,6 +496,8 @@ function setLanguage(lang) {
 
 function updateTranslations() {
   const t = LANG[currentLang];
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('a[data-privacy-link]').forEach(a => { a.href = 'privacy.html?lang=' + currentLang; });
   // German visitors get the German deck
   document.querySelectorAll('a[data-deck-link]').forEach(a => { a.href = currentLang === 'de' ? 'invest-deck/de/' : 'invest-deck/'; });
   document.querySelectorAll('[data-i18n]').forEach(el => {
@@ -518,36 +520,6 @@ function updateTranslations() {
   injectLink('imprintPhone', 'tel:'+p, pf, 'style="color:var(--accent);"');
 })();
 </script>
-
-<!-- ==================== PRIVACY POLICY MODAL ==================== -->
-<div class="modal-overlay" id="privacyModal" style="display:none; align-items:center; justify-content:center; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:10000;">
-  <div style="background:var(--bg-card,#1a1a2e); border-radius:16px; padding:40px; max-width:700px; max-height:80vh; overflow-y:auto; text-align:left; font-size:0.9rem; line-height:1.7; color:var(--text-muted,#ccc); position:relative; margin:20px;">
-    <button onclick="document.getElementById('privacyModal').style.display='none'" style="position:absolute;top:12px;right:16px;background:none;border:none;color:#fff;font-size:1.5rem;cursor:pointer;">&#x2715;</button>
-    <h3 style="color:#fff; margin-bottom:16px;">Datenschutzerkl&auml;rung</h3>
-
-    <p><strong>1. Verantwortlicher</strong><br>
-    OrbiFarm&reg; GmbH, An den Kiefern 7, 14974 Ludwigsfelde<br>
-    E-Mail: jan.bredack(at)orbi.farm</p>
-
-    <p><strong>2. Erhebung und Speicherung personenbezogener Daten</strong><br>
-    Beim Besuch unserer Website werden automatisch Informationen an den Server unserer Website gesendet. Diese Informationen werden tempor&auml;r in einem sog. Logfile gespeichert. Folgende Informationen werden dabei ohne Ihr Zutun erfasst: IP-Adresse, Datum und Uhrzeit des Zugriffs, Name und URL der abgerufenen Datei, Website, von der aus der Zugriff erfolgt (Referrer-URL), verwendeter Browser und ggf. das Betriebssystem Ihres Rechners sowie der Name Ihres Access-Providers.</p>
-
-    <p><strong>3. Kontaktformular &amp; Registrierung</strong><br>
-    Wenn Sie uns per Kontaktformular Anfragen zukommen lassen oder sich f&uuml;r den Crop Calculator registrieren, werden Ihre Angaben (Name, Unternehmen, E-Mail-Adresse) zum Zwecke der Bearbeitung der Anfrage und f&uuml;r den Fall von Anschlussfragen bei uns gespeichert. Diese Daten geben wir nicht ohne Ihre Einwilligung weiter. Die Verarbeitung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. b DSGVO.</p>
-
-    <p><strong>4. Weitergabe von Daten</strong><br>
-    Eine &Uuml;bermittlung Ihrer pers&ouml;nlichen Daten an Dritte zu anderen als den im Folgenden aufgef&uuml;hrten Zwecken findet nicht statt. Wir geben Ihre pers&ouml;nlichen Daten nur an Dritte weiter, wenn Sie Ihre nach Art. 6 Abs. 1 S. 1 lit. a DSGVO ausdr&uuml;ckliche Einwilligung dazu erteilt haben oder die Weitergabe nach Art. 6 Abs. 1 S. 1 lit. f DSGVO zur Wahrung unserer berechtigten Interessen zul&auml;ssig ist.</p>
-
-    <p><strong>5. Hosting (GitHub Pages)</strong><br>
-    Diese Website wird &uuml;ber GitHub Pages gehostet. Anbieter ist die GitHub Inc., 88 Colin P Kelly Jr St, San Francisco, CA 94107, USA. Details zur Datenverarbeitung finden Sie in der Datenschutzerkl&auml;rung von GitHub.</p>
-
-    <p><strong>6. Ihre Rechte</strong><br>
-    Sie haben das Recht auf Auskunft, Berichtigung, L&ouml;schung, Einschr&auml;nkung der Verarbeitung, Daten&uuml;bertragbarkeit und Widerspruch. Wenn Sie glauben, dass die Verarbeitung Ihrer Daten gegen das Datenschutzrecht verst&ouml;&szlig;t, k&ouml;nnen Sie sich bei einer Aufsichtsbeh&ouml;rde beschweren.</p>
-
-    <p><strong>7. Aktualit&auml;t</strong><br>
-    Stand: M&auml;rz 2026</p>
-  </div>
-</div>
 
 </body>
 </html>

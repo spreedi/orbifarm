@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Page not found | OrbiFarm®</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/images/favicon-512.png" type="image/png" sizes="512x512">
+<link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg-dark: #080d0a;
+  --bg-section: #0c1410;
+  --bg-card: #121e17;
+  --accent: #00c853;
+  --accent-glow: rgba(0, 200, 83, 0.15);
+  --text: #e8f5e9;
+  --text-muted: #a7b3ab;
+  --text-dim: #74827a;
+  --text-body: #c5dcc8;
+  --border: #1a2e22;
+  --border-accent: #1f3d28;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --radius: 12px;
+  --max-w: 1200px;
+  --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+html { scroll-behavior: smooth; }
+body { font-family: var(--font); background: var(--bg-dark); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+a { color: var(--accent); text-decoration: none; transition: color var(--transition); }
+a:hover { color: #66ffa6; }
+
+.navbar { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; background: rgba(8, 13, 10, 0.85); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); padding: 0 24px; }
+.navbar-inner { max-width: var(--max-w); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.logo { font-size: 1.5rem; font-weight: 700; color: var(--text); letter-spacing: -0.5px; }
+.logo span { color: var(--accent); }
+.nav-links { display: flex; gap: 28px; align-items: center; list-style: none; }
+.nav-links a { color: var(--text-muted); font-size: 0.9rem; font-weight: 500; }
+.nav-links a:hover { color: var(--accent); }
+.lang-toggle { display: flex; background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; font-size: 0.8rem; }
+.lang-btn { padding: 5px 12px; border: none; background: transparent; color: var(--text-muted); cursor: pointer; font-weight: 600; transition: all var(--transition); font-family: var(--font); }
+.lang-btn.active { background: var(--accent); color: var(--bg-dark); }
+
+.article { max-width: 760px; margin: 0 auto; padding: 128px 24px 72px; }
+.article-back { display: inline-block; font-size: 0.88rem; color: var(--text-muted); margin-bottom: 28px; }
+.article-label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 14px; }
+.article h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); font-weight: 800; line-height: 1.18; letter-spacing: -0.5px; margin-bottom: 18px; text-wrap: balance; }
+.article-sub { font-size: 1.15rem; color: var(--text-muted); line-height: 1.55; margin-bottom: 36px; padding-bottom: 32px; border-bottom: 1px solid var(--border); }
+.article h2 { font-size: 1.2rem; font-weight: 700; margin: 36px 0 12px; }
+.article p { color: var(--text-body); font-size: 1.04rem; line-height: 1.75; margin-bottom: 18px; }
+.article p strong { color: var(--text); }
+.dateline { color: var(--text); font-weight: 600; }
+.quote { border-left: 3px solid var(--accent); background: var(--bg-section); border-radius: 0 var(--radius) var(--radius) 0; padding: 22px 26px; margin: 28px 0; }
+.quote p { margin-bottom: 14px; }
+.quote p:last-of-type { margin-bottom: 0; }
+.quote-by { display: block; margin-top: 16px; font-size: 0.9rem; color: var(--text-muted); font-weight: 600; }
+.article-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px 26px; margin-top: 40px; }
+.article-box h2 { margin-top: 0; }
+.article-box p { font-size: 0.96rem; margin-bottom: 0; }
+.article-box p + h2 { margin-top: 26px; }
+.article-actions { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 36px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 26px; border-radius: 10px; font-size: 0.98rem; font-weight: 600; cursor: pointer; transition: all var(--transition); font-family: var(--font); }
+.btn-primary { background: var(--accent); color: var(--bg-dark); }
+.btn-primary:hover { background: #66ffa6; color: var(--bg-dark); }
+.btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border-accent); }
+.btn-outline:hover { border-color: var(--accent); background: var(--accent-glow); color: var(--accent); }
+
+.footer { border-top: 1px solid var(--border); padding: 28px 24px; }
+.footer-inner { max-width: var(--max-w); margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 0.85rem; color: var(--text-dim); }
+.footer-links { display: flex; gap: 20px; }
+.footer-links a { color: var(--text-dim); }
+.footer-links a:hover { color: var(--accent); }
+
+[data-lang] { display: none; }
+html[lang="en"] [data-lang="en"], html[lang="de"] [data-lang="de"] { display: block; }
+html[lang="en"] span[data-lang="en"], html[lang="de"] span[data-lang="de"] { display: inline; }
+
+@media (max-width: 640px) {
+  .navbar { padding: 0 16px; }
+  .nav-links { gap: 14px; }
+  .nav-links .nav-hide { display: none; }
+  .article { padding: 104px 16px 56px; }
+  .quote { padding: 18px 18px; }
+}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="/" class="logo">Orbi<span>Farm</span><sup style="font-size:0.45em; vertical-align:super; margin-left:1px;">®</sup></a>
+    <ul class="nav-links">
+      <li class="nav-hide"><a href="/"><span data-lang="en">Home</span><span data-lang="de">Startseite</span></a></li>
+      <li><a href="/press.html"><span data-lang="en">Press</span><span data-lang="de">Presse</span></a></li>
+      <li>
+        <div class="lang-toggle">
+          <button class="lang-btn active" onclick="setLanguage('en')">EN</button>
+          <button class="lang-btn" onclick="setLanguage('de')">DE</button>
+        </div>
+      </li>
+    </ul>
+  </div>
+</nav>
+
+<main class="article">
+
+  <article data-lang="en">
+    <span class="article-label">Error 404</span>
+    <h1>Page not found</h1>
+    <p>The page you are looking for does not exist or has moved.</p>
+    <div class="article-actions">
+      <a href="/" class="btn btn-primary">Go to the homepage</a>
+      <a href="/press.html" class="btn btn-outline">Press</a>
+    </div>
+  </article>
+
+  <article data-lang="de">
+    <span class="article-label">Fehler 404</span>
+    <h1>Seite nicht gefunden</h1>
+    <p>Die gesuchte Seite gibt es nicht oder sie wurde verschoben.</p>
+    <div class="article-actions">
+      <a href="/" class="btn btn-primary">Zur Startseite</a>
+      <a href="/press.html" class="btn btn-outline">Presse</a>
+    </div>
+  </article>
+
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div>&copy; 2026 OrbiFarm® GmbH. <span data-lang="en">All rights reserved.</span><span data-lang="de">Alle Rechte vorbehalten.</span></div>
+    <div class="footer-links">
+      <a href="/index.html#imprint"><span data-lang="en">Imprint</span><span data-lang="de">Impressum</span></a>
+      <a href="/press.html"><span data-lang="en">Press</span><span data-lang="de">Presse</span></a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const TITLES = {
+  en: 'Page not found | OrbiFarm®',
+  de: 'Seite nicht gefunden | OrbiFarm®'
+};
+function setLanguage(lang) {
+  if (lang !== 'de') lang = 'en';
+  document.documentElement.lang = lang;
+  document.title = TITLES[lang];
+  document.querySelectorAll('.lang-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.textContent.trim() === lang.toUpperCase());
+  });
+  
+}
+(function () {
+  const p = new URLSearchParams(location.search).get('lang');
+  setLanguage(p === 'de' || (!p && (navigator.language || '').toLowerCase().startsWith('de')) ? 'de' : 'en');
+})();
+</script>
+</body>
+</html>

@@ -223,6 +223,7 @@ html[lang="en"] span[data-lang="en"], html[lang="de"] span[data-lang="de"] { dis
     <div class="footer-links">
       <a href="index.html#imprint"><span data-lang="en">Imprint</span><span data-lang="de">Impressum</span></a>
       <a href="press.html"><span data-lang="en">Press</span><span data-lang="de">Presse</span></a>
+      <a href="privacy.html" data-privacy-link><span data-lang="en">Privacy Policy</span><span data-lang="de">Datenschutz</span></a>
     </div>
   </div>
 </footer>
@@ -239,6 +240,7 @@ function setLanguage(lang) {
   document.querySelectorAll('.lang-btn').forEach(btn => {
     btn.classList.toggle('active', btn.textContent.trim() === lang.toUpperCase());
   });
+  document.querySelectorAll('a[data-privacy-link]').forEach(a => { a.href = 'privacy.html' + (lang === 'de' ? '?lang=de' : ''); });
   document.querySelectorAll('a[href^="index.html"]:not([href*="#"])').forEach(a => { a.href = 'index.html' + (lang === 'de' ? '?lang=de' : ''); });
 }
 (function () {
