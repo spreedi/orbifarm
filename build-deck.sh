@@ -1,49 +1,48 @@
 #!/usr/bin/env bash
-# Build the password-protected investor deck from the iCloud source
-# into ./invest-deck/ for GitHub Pages deployment.
+# Build the password-protected investor decks (EN + DE) from the iCloud
+# source into ./invest-deck/ for GitHub Pages deployment.
+#
+#   invest-deck/index.html      English deck (encrypted)
+#   invest-deck/de/index.html   German deck (encrypted)
+#
+# Only encrypted HTML is published. No PDF: this repository is public and a
+# PDF would be downloadable without the access code.
 #
 # Usage: ./build-deck.sh
 # Requires: node + npx (StatiCrypt is fetched on demand).
 
 set -euo pipefail
 
-SRC_DIR="/Users/jan.bredack/Library/Mobile Documents/com~apple~CloudDocs/Documents/VerticalFarming/Financials/2026-04-19 OrbiFarm Investor Deck HTML"
-SRC_HTML="$SRC_DIR/Investor Deck.html"
-PWFILE="$SRC_DIR/.investor-password"
+VF_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Documents/VerticalFarming"
+SRC_DIR="$VF_DIR/Financials/2026-10-12 OrbiFarm Investor Deck US/Fassung 50m"
+SRC_EN="$SRC_DIR/OrbiFarm Investor Deck_Round EUR 13.0m at 50m.html"
+SRC_DE="$SRC_DIR/OrbiFarm Investor Deck_Runde 13,0 Mio. EUR bei 50 Mio. EUR_DE.html"
+PWFILE="$VF_DIR/Financials/2026-04-19 OrbiFarm Investor Deck HTML/.investor-password"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="$REPO_DIR/invest-deck"
 
-if [ ! -f "$SRC_HTML" ]; then
-  echo "ERROR: source HTML not found: $SRC_HTML" >&2
-  exit 1
-fi
-if [ ! -f "$PWFILE" ]; then
-  echo "ERROR: password file not found: $PWFILE" >&2
-  exit 1
-fi
+for f in "$SRC_EN" "$SRC_DE" "$PWFILE"; do
+  if [ ! -f "$f" ]; then echo "ERROR: not found: $f" >&2; exit 1; fi
+done
 
 PASSWORD="$(tr -d '\r\n' < "$PWFILE")"
-if [ -z "$PASSWORD" ]; then
-  echo "ERROR: password file is empty" >&2
-  exit 1
-fi
+if [ -z "$PASSWORD" ]; then echo "ERROR: password file is empty" >&2; exit 1; fi
 
 echo "==> Staging assets to $OUT_DIR"
-mkdir -p "$OUT_DIR/images"
-# Only the images actually referenced by the deck (per README). Unused
-# renders stay in iCloud.
+mkdir -p "$OUT_DIR/images" "$OUT_DIR/de"
+# Only the images actually referenced by the decks.
 USED_IMAGES=(
   "hero-cover.png"
-  "loop-diagram.jpeg"
-  "ip-moat-facility.png"
-  "facility-aisle.png"
+  "loop-principle.jpg"
+  "pea-pilot.jpg"
+  "pilot-installation.jpg"
   "jan-bredack.jpg"
-  "maja-bredack.jpeg"
   "jan-gerd-frerichs.jpg"
   "lara-pook.jpg"
 )
 # Remove stale files from a previous build so deletions propagate.
 find "$OUT_DIR/images" -mindepth 1 -maxdepth 1 -delete
+rm -f "$OUT_DIR"/*.pdf
 for img in "${USED_IMAGES[@]}"; do
   cp "$SRC_DIR/images/$img" "$OUT_DIR/images/$img"
 done
@@ -51,38 +50,41 @@ cp "$SRC_DIR/deck-stage.js" "$OUT_DIR/deck-stage.js"
 
 echo "==> Encrypting HTML with StatiCrypt"
 TMP="$(mktemp -d)"
-cp "$SRC_HTML" "$TMP/index.html"
+mkdir -p "$TMP/en" "$TMP/de"
+cp "$SRC_EN" "$TMP/en/index.html"
+# The German deck lives one level deeper: point it at the shared assets.
+sed -e 's#"images/#"../images/#g' -e 's#"deck-stage.js"#"../deck-stage.js"#g' "$SRC_DE" > "$TMP/de/index.html"
 (
+  # Same working directory for both runs, so both share one salt and the
+  # "remember" token works across languages.
   cd "$TMP"
-  STATICRYPT_PASSWORD="$PASSWORD" npx --yes staticrypt index.html \
+  STATICRYPT_PASSWORD="$PASSWORD" npx --yes staticrypt en/index.html \
     --short \
     --template-title "OrbiFarm® · Investor Access" \
-    --template-instructions "Enter the access code shared with you by OrbiFarm to view the Series A investor deck." \
+    --template-instructions "Enter the access code shared with you by OrbiFarm to view the investor deck." \
     --template-button "Unlock Deck" \
     --template-placeholder "Access code" \
     --template-error "Incorrect code. Please verify with OrbiFarm." \
     --template-color-primary "#00c853" \
     --template-color-secondary "#080d0a" \
     --remember 7 \
-    -d out
+    -d out-en
+  STATICRYPT_PASSWORD="$PASSWORD" npx --yes staticrypt de/index.html \
+    --short \
+    --template-title "OrbiFarm® · Investoren-Zugang" \
+    --template-instructions "Bitte geben Sie den Zugangscode ein, den Sie von OrbiFarm erhalten haben." \
+    --template-button "Deck öffnen" \
+    --template-placeholder "Zugangscode" \
+    --template-error "Falscher Code. Bitte bei OrbiFarm nachfragen." \
+    --template-remember "Angemeldet bleiben" \
+    --template-color-primary "#00c853" \
+    --template-color-secondary "#080d0a" \
+    --remember 7 \
+    -d out-de
 )
-cp "$TMP/out/index.html" "$OUT_DIR/index.html"
+cp "$(find "$TMP/out-en" -name index.html | head -1)" "$OUT_DIR/index.html"
+cp "$(find "$TMP/out-de" -name index.html | head -1)" "$OUT_DIR/de/index.html"
 rm -rf "$TMP"
-
-echo "==> Rendering PDF via headless Chrome"
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-if [ ! -x "$CHROME" ]; then
-  echo "WARN: Chrome not found at $CHROME — skipping PDF step" >&2
-else
-  SRC_URL="file://$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))' "$SRC_HTML")"
-  "$CHROME" \
-    --headless=new --disable-gpu --no-sandbox \
-    --print-to-pdf="$OUT_DIR/OrbiFarm-Pitch-Deck.pdf" \
-    --print-to-pdf-no-header \
-    --virtual-time-budget=15000 \
-    "$SRC_URL" 2>&1 | grep -vE "^(Trying|\[)" || true
-  echo "   PDF: $OUT_DIR/OrbiFarm-Pitch-Deck.pdf ($(du -h "$OUT_DIR/OrbiFarm-Pitch-Deck.pdf" | cut -f1))"
-fi
 
 echo "==> Done. Output: $OUT_DIR"
 echo "   (source HTML stays in iCloud; never committed)"

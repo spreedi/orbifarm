@@ -253,7 +253,7 @@ section p { color: var(--text-muted); }
     <a href="index.html" class="logo">Orbi<span>Farm</span><sup style="font-size:0.45em; vertical-align:super; margin-left:1px;">&#xAE;</sup></a>
     <ul class="nav-links" id="navLinks">
       <li><a href="index.html" class="nav-back" data-i18n="nav.back">&#x2190; Back to Website</a></li>
-      <li><a href="invest-deck/" data-i18n="nav.pitchDeck">Pitch Deck</a></li>
+      <li><a href="invest-deck/" data-deck-link data-i18n="nav.pitchDeck">Pitch Deck</a></li>
       <li><a href="#invest-now" class="nav-invest-active" data-i18n="nav.investNow">Investor Access</a></li>
       <li>
         <div class="lang-toggle">
@@ -452,7 +452,7 @@ section p { color: var(--text-muted); }
     <h2 data-i18n="invest.ctaTitle">Investor Documentation</h2>
     <p style="max-width:620px; margin:0 auto 32px;" data-i18n="invest.ctaSubtitle">Access our password-protected pitch deck or request the current financial terms. We personally provide interested investors with the complete documentation.</p>
     <div style="display:flex; gap:16px; justify-content:center; flex-wrap:wrap;">
-      <a href="invest-deck/" class="btn btn-primary" data-i18n="invest.ctaDeck">View Pitch Deck</a>
+      <a href="invest-deck/" class="btn btn-primary" data-deck-link data-i18n="invest.ctaDeck">View Pitch Deck</a>
       <a href="#" id="requestTermsLink" class="btn btn-outline" data-i18n="invest.ctaTerms">Request Financial Terms</a>
     </div>
   </div>
@@ -597,6 +597,8 @@ function setLanguage(lang) {
 
 function updateTranslations() {
   const t = LANG[currentLang];
+  // German visitors get the German deck
+  document.querySelectorAll('a[data-deck-link]').forEach(a => { a.href = currentLang === 'de' ? 'invest-deck/de/' : 'invest-deck/'; });
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     if (t[key]) el.textContent = t[key];
