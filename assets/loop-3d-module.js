@@ -97,7 +97,19 @@ const camera = new THREE.PerspectiveCamera(38, getW() / getH(), 0.05, 100);
 // Start angle ≈ 0.61 rad so the orbit picks up seamlessly from here
 camera.position.set(3.55, 2.4, 5.05);
 
+// Plain wheel / two-finger scrolling must keep scrolling the page: the viewer
+// is nearly viewport-high and would otherwise trap the scroll. Zoom only on
+// pinch (trackpad pinch arrives as wheel + ctrlKey) or Ctrl/Cmd + wheel.
+// Registered before OrbitControls so it runs first.
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) e.stopImmediatePropagation();
+}, { capture: true, passive: true });
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const controls = new OrbitControls(camera, renderer.domElement);
+// Touch: vertical swipes scroll the page, horizontal drags rotate, pinch zooms.
+renderer.domElement.style.touchAction = 'pan-y';
 controls.target.set(0, MODULE_HEIGHT / 2, 0);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
@@ -121,7 +133,7 @@ const ORBIT_IDLE_RESUME_DELAY = 12;
 const ORBIT_RESUME_BLEND      = 2.5;
 const ORBIT_TARGET   = new THREE.Vector3(0, MODULE_HEIGHT / 2, 0);
 
-let orbitActive        = autoRotate;
+let orbitActive        = autoRotate && !reduceMotion;
 let orbitAngle         = 0.61;                 // rad — matches initial camera position
 let orbitIdleSinceT    = -1;
 let orbitResumeBlend   = 1;                    // 1 = fully on orbit path
@@ -134,6 +146,7 @@ function easeInOutSine(x) {
 }
 
 function updateOrbit(dt, t) {
+  if (reduceMotion) return;   // no automatic camera movement
   // Resume from idle
   if (!orbitActive && orbitIdleSinceT > 0 && (t - orbitIdleSinceT) >= ORBIT_IDLE_RESUME_DELAY) {
     orbitActive = true;
