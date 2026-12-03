@@ -48,6 +48,7 @@
   .cap { min-width: 0; min-height: 13.5em; display: flex; flex-direction: column; gap: 14px; }
   @media (min-width: 940px) { .cap { min-height: 0; } }
   .cap .eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
+  .cap.old .eyebrow { color: var(--warn); }
   .cap h1 { margin: 0; font-size: clamp(26px, 3.3vw, 44px); line-height: 1.06; letter-spacing: -0.03em; font-weight: 700; text-wrap: balance; }
   .cap p { margin: 0; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; color: var(--text-mute); max-width: 34em; }
   .cap.swap > * { animation: capIn .45s ease both; }
@@ -83,9 +84,9 @@
   .dot { transition: fill .6s ease; }
   @media (prefers-reduced-motion: reduce) { .cap.swap > * { animation: none; } .dot { transition: none; } }
 </style>
-
 </head>
 <body>
+
 <div class="wrap">
   <div class="top">
     <div class="logo">Orbi<b>Farm</b><sup>®</sup></div>
@@ -99,10 +100,10 @@
   </div>
 
   <div class="player">
-    <div class="cap" id="cap" aria-live="polite">
-      <div class="eyebrow" id="cap-eyebrow">Das Problem</div>
-      <h1 id="cap-title">Im Regal steht die Pflanze still.</h1>
-      <p id="cap-body">Die erste Generation der Indoor-Farmen stapelt Pflanzen in festen Regalen, sie wachsen dort in Erde. Jede Arbeit muss zur Pflanze kommen. Luft und Klima in jedem Fach gleich zu halten, verlangt viel Technik. Und die Pflanze wächst wie im Freiland in die Höhe, jedes Fach muss dafür Platz lassen. Das treibt die Investition.</p>
+    <div class="cap old" id="cap" aria-live="polite">
+      <div class="eyebrow" id="cap-eyebrow">Zum Vergleich: die herkömmliche Regalfarm</div>
+      <h1 id="cap-title">Die etablierte Technik: Im Regal steht die Pflanze still.</h1>
+      <p id="cap-body">Das ist nicht OrbiFarm. Das ist die heute am Markt etablierte Technik. Die Pflanzen stehen in festen Regalen und wachsen in Erde. Jede Arbeit muss zur Pflanze kommen. Luft und Klima in jedem Fach gleich zu halten, verlangt viel Technik. Die Pflanze wächst wie im Freiland in die Höhe, jedes Fach muss dafür Platz lassen. Das treibt die Investition. OrbiFarm beseitigt diese Nachteile.</p>
     </div>
     <div class="stage">
       <svg id="svg" viewBox="0 0 1000 700" role="img" aria-label="Animierte Darstellung der OrbiFarm-Technologie">
@@ -146,7 +147,7 @@
     LANG = h === 'en' || h === 'de' ? h : ((navigator.language || 'de').toLowerCase().indexOf('de') === 0 ? 'de' : 'en');
   } catch (e) {}
   var EN = {
-    'Regalfarm, Seitenansicht': 'Rack farm, side view', 'Platz für': 'Room for', 'Wuchshöhe': 'plant height', 'Erde': 'Soil',
+    'Herkömmliche Regalfarm, Seitenansicht': 'Conventional rack farm, side view', 'Etablierte Technik, nicht OrbiFarm': 'Established technology, not OrbiFarm', 'Platz für': 'Room for', 'Wuchshöhe': 'plant height', 'Erde': 'Soil',
     'Capex: 2.000 bis 4.000 USD je m² Technik': 'Capex: USD 2,000 to 4,000 per m² equipment',
     'Personal: 24 bis 44 % der Betriebskosten': 'Labour: 24 to 44% of operating costs',
     'Gleiches Klima in jedem Fach: hoher Aufwand': 'Same climate in every slot: high effort',
@@ -179,9 +180,9 @@
     'Position im Film': 'Position in the film', 'Kapitel': 'Chapters', 'Animierte Darstellung der OrbiFarm-Technologie': 'Animated illustration of the OrbiFarm technology'
   };
   var SC_EN = [
-    { nav: 'Rack farm', eyebrow: 'The problem', title: 'In a rack, the plant stands still.',
-      body: 'The first generation of indoor farms stacks plants in fixed racks, where they grow in soil. All work has to come to the plant. Keeping air and climate the same in every slot takes a lot of equipment. And the plant grows upwards as it does in the field, so every slot has to leave room for it. This drives up the investment.' },
-    { nav: 'The belt', eyebrow: 'The idea', title: 'The plants move, the machine stays put.',
+    { nav: 'So far: rack farm', eyebrow: 'For comparison: the conventional rack farm', title: 'The established technology: in a rack, the plant stands still.',
+      body: 'This is not OrbiFarm. It is the technology established in the market today. The plants sit in fixed racks and grow in soil. All work has to come to the plant. Keeping air and climate the same in every slot takes a lot of equipment. The plant grows upwards as it does in the field, so every slot has to leave room for it. This drives up the investment. OrbiFarm removes these drawbacks.' },
+    { nav: 'OrbiFarm: the belt', eyebrow: 'The OrbiFarm idea', title: 'The plants move, the machine stays put.',
       body: 'OrbiFarm places the plants on one continuous belt. It runs through the hall in vertical loops. This way the farm uses the height of the building, and the plant comes to the work.' },
     { nav: 'Plant journey', eyebrow: 'The journey of a plant', title: 'Seeding at one end, harvest at the other.',
       body: 'The seed goes onto the belt at the front and grows on its way through the loops. At the end it is harvested automatically at one fixed point. A pea takes about two months to its first harvest.' },
@@ -221,9 +222,9 @@
   }
 
   var SC = [
-    { nav: 'Regalfarm', dur: 14, eyebrow: 'Das Problem', title: 'Im Regal steht die Pflanze still.',
-      body: 'Die erste Generation der Indoor-Farmen stapelt Pflanzen in festen Regalen, sie wachsen dort in Erde. Jede Arbeit muss zur Pflanze kommen. Luft und Klima in jedem Fach gleich zu halten, verlangt viel Technik. Und die Pflanze wächst wie im Freiland in die Höhe, jedes Fach muss dafür Platz lassen. Das treibt die Investition.' },
-    { nav: 'Das Band', dur: 10, eyebrow: 'Die Idee', title: 'Die Pflanzen bewegen sich, die Maschine steht.',
+    { nav: 'Bisher: Regalfarm', dur: 14, eyebrow: 'Zum Vergleich: die herkömmliche Regalfarm', title: 'Die etablierte Technik: Im Regal steht die Pflanze still.',
+      body: 'Das ist nicht OrbiFarm. Das ist die heute am Markt etablierte Technik. Die Pflanzen stehen in festen Regalen und wachsen in Erde. Jede Arbeit muss zur Pflanze kommen. Luft und Klima in jedem Fach gleich zu halten, verlangt viel Technik. Die Pflanze wächst wie im Freiland in die Höhe, jedes Fach muss dafür Platz lassen. Das treibt die Investition. OrbiFarm beseitigt diese Nachteile.' },
+    { nav: 'OrbiFarm: das Band', dur: 10, eyebrow: 'Die Idee von OrbiFarm', title: 'Die Pflanzen bewegen sich, die Maschine steht.',
       body: 'OrbiFarm setzt die Pflanzen auf ein durchgehendes Band. Es läuft in vertikalen Schleifen durch die Halle, den Loops. So nutzt die Farm die Höhe, und die Pflanze kommt zur Arbeit.' },
     { nav: 'Weg der Pflanze', dur: 14, eyebrow: 'Der Weg der Pflanze', title: 'Aussaat an einem Ende, Ernte am anderen.',
       body: 'Der Samen kommt vorne auf das Band und wächst auf dem Weg durch die Loops. Am Ende wird an einem festen Punkt automatisch geerntet. Eine Erbse braucht bis zur ersten Ernte rund zwei Monate.' },
@@ -243,7 +244,9 @@
   /* ---------- Szene 1: Regalfarm ---------- */
   var s1 = $('s1'), lift = {};
   (function () {
-    el('text', { x: 60, y: 92, class: 'tm' }, s1, 'Regalfarm, Seitenansicht');
+    el('text', { x: 60, y: 92, class: 'tm' }, s1, 'Herkömmliche Regalfarm, Seitenansicht');
+    el('rect', { x: 600, y: 66, width: 360, height: 40, rx: 8, fill: C.bg3, stroke: C.warn, 'stroke-width': 1.5 }, s1);
+    el('text', { x: 780, y: 92, class: 'ts', 'text-anchor': 'middle', style: 'fill:' + C.warn + ';font-weight:600' }, s1, 'Etablierte Technik, nicht OrbiFarm');
     el('line', { x1: 30, y1: 600, x2: 970, y2: 600, stroke: C.line, 'stroke-width': 2 }, s1);
     lift.clim = el('g', {}, s1);
     var TEMP = ['#ff6b5e', '#e0b84c', '#58b7d9'], PAT = [[0, 0, 1, 2, 2], [0, 1, 1, 1, 2], [1, 0, 1, 2, 1]];
@@ -701,6 +704,7 @@
       $('cap-eyebrow').textContent = sc.eyebrow;
       $('cap-title').textContent = sc.title;
       $('cap-body').textContent = sc.body;
+      cap.classList.toggle('old', idx === 0);
       cap.classList.remove('swap'); void cap.offsetWidth; cap.classList.add('swap');
       chBtns.forEach(function (b, k) { b.setAttribute('aria-current', k === idx ? 'true' : 'false'); });
     }
