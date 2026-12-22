@@ -229,13 +229,16 @@ function rootGeometry(seed) {
 //     ariaLabel: '3D model ...',
 //   });
 //   handle.dispose();
+// With `driven: true` nothing runs by itself: the page renders single frames
+// with handle.drive({ time, belt, pos, target, ... }) (see technology-film.html).
 // Labels are HTML; `key` becomes data-i18n so the page's language switch
 // translates them. Known label ids: seed, led, aero, belt, tank, harvest.
 // ---------------------------------------------------------------------------
 export function initLoop3D(container, opts = {}) {
   if (!container) throw new Error('initLoop3D: container element required');
-  const autoRotate      = opts.autoRotate      !== false;
-  const pauseWhenHidden = opts.pauseWhenHidden !== false;
+  const driven          = opts.driven === true;
+  const autoRotate      = opts.autoRotate      !== false && !driven;
+  const pauseWhenHidden = opts.pauseWhenHidden !== false && !driven;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Phones and tablets: no post-processing
   const lite = window.matchMedia('(pointer: coarse)').matches;
@@ -278,7 +281,8 @@ export function initLoop3D(container, opts = {}) {
 
   const controls = new OrbitControls(camera, canvas);
   // Touch: vertical swipes scroll the page, horizontal drags rotate, pinch zooms.
-  canvas.style.touchAction = 'pan-y';
+  canvas.style.touchAction = driven ? 'auto' : 'pan-y';
+  controls.enabled = !driven;
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 1.6;
@@ -691,6 +695,31 @@ export function initLoop3D(container, opts = {}) {
     return m;
   });
 
+  // Flowers and fruit for the crop change in the film (off on the homepage)
+  const extras = {};
+  for (const [id, n, h0, h1, out] of [['flower', 5, 0.98, 1.12, 0.2], ['fruit', 5, 0.42, 0.86, 0.3]]) {
+    const g = new Merger();
+    const part = (geo, hex, x, y, z) => {
+      const c = new THREE.Color(hex), count = geo.attributes.position.count;
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(), 3));
+      g.add(geo, new THREE.Matrix4().makeTranslation(x, y, z));
+    };
+    for (let k = 0; k < n; k++) {
+      const a = k / n * 6.283 + 0.4, x = mix(h0, h1, hash(k + 3)), y = Math.cos(a) * out, z = Math.sin(a) * out;
+      if (id === 'flower') {
+        part(new THREE.CylinderGeometry(0.135, 0.1, 0.02, 9).rotateZ(-Math.PI / 2), 0xffffff, x, y, z);
+        part(new THREE.SphereGeometry(0.06, 8, 5), 0xf2b705, x + 0.02, y, z);
+      } else part(new THREE.SphereGeometry(0.095, 10, 8), 0xe0301e, x, y, z);
+    }
+    const m = new THREE.InstancedMesh(g.build(), leafMat, driven ? PLANTS : 1);
+    m.setColorAt(0, new THREE.Color());
+    m.instanceColor.array.fill(1);
+    m.count = 0; m.visible = driven; m.frustumCulled = false;
+    root.add(m);
+    extras[id] = m;
+  }
+  let extra = null, cropScale = 1;
+
   const YOUNG = new THREE.Color(0x9cc63a), MATURE = new THREE.Color(0x3f8a2c);
   const tint = new THREE.Color();
   // Column-major uniform-scale matrix: X = plant axis (nx, ny), Z = belt width,
@@ -713,7 +742,11 @@ export function initLoop3D(container, opts = {}) {
     const i = m.count++;
     const o = BELT_T / 2;
     writeMatrix(m.instanceMatrix.array, i, x + nx * o, y + ny * o, z, nx, ny, h2 * 6.283,
-      Math.max(1e-4, plantHeight(growth) * (0.86 + h1 * 0.28) * grow));
+      Math.max(1e-4, plantHeight(growth) * (0.86 + h1 * 0.28) * grow * cropScale));
+    if (extra && stage === 2) {
+      const e = extras[extra];
+      if (e.count < e.instanceMatrix.count) e.instanceMatrix.array.set(m.instanceMatrix.array.subarray(i * 16, i * 16 + 16), e.count++ * 16);
+    }
     tint.lerpColors(YOUNG, MATURE, Math.min(1, growth * 1.2)).multiplyScalar(0.85 + h2 * 0.3);
     tint.toArray(m.instanceColor.array, i * 3);
   }
@@ -722,6 +755,7 @@ export function initLoop3D(container, opts = {}) {
     const shift = Math.floor(belt), phase = belt - shift;
     for (const st of plantMeshes) for (const m of st) m.count = 0;
     for (const m of rootMeshes) m.count = 0;
+    for (const id in extras) extras[id].count = 0;
     for (let r = 0; r < ROWS; r++) {
       const s = (r + phase) * PITCH, growth = (r + phase) / ROWS;
       const p = samplePath(s, pathPoint), nx = -p.ty, ny = p.tx;
@@ -748,6 +782,7 @@ export function initLoop3D(container, opts = {}) {
       m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
     }
     for (const m of rootMeshes) m.instanceMatrix.needsUpdate = true;
+    if (extra) extras[extra].instanceMatrix.needsUpdate = true;
     beltTex.offset.x = 0.5 - phase;           // planting holes sit under the plants
   }
 
@@ -850,6 +885,7 @@ export function initLoop3D(container, opts = {}) {
     belt:    { at: [loopX(1), HEIGHT, BELT_W / 2 - 0.1], rise: 58 },
     tank:    { at: [loopX(3), -0.24, TANK_D / 2], rise: 0, frontOnly: true },
   };
+  Object.assign(ANCHORS, opts.anchors);        // more or other anchor points
   const labels = [];
   const riseScale = getW() < 600 ? 0.55 : 1;
   const labelLayer = document.createElement('div');
@@ -866,18 +902,18 @@ export function initLoop3D(container, opts = {}) {
     el.style.setProperty('--rise', ANCHORS[id].rise * riseScale + 'px');
     el.append(text, line);
     labelLayer.appendChild(el);
-    labels.push({ el, text, ...ANCHORS[id], rise: ANCHORS[id].rise * riseScale, at: new THREE.Vector3(...ANCHORS[id].at) });
+    labels.push({ id, el, text, ...ANCHORS[id], rise: ANCHORS[id].rise * riseScale, at: new THREE.Vector3(...ANCHORS[id].at) });
   }
   container.appendChild(labelLayer);
   const ndc = new THREE.Vector3();
-  function updateLabels() {
+  function updateLabels(only) {
     const W = getW(), H = getH(), placed = [];
     for (const l of labels) l.w = l.text.offsetWidth;      // read all sizes before writing styles
     for (const l of labels) {
       ndc.copy(l.at).project(camera);
       const x = (ndc.x + 1) / 2 * W, y = (1 - ndc.y) / 2 * H, h = 30;
       const top = y - l.rise - h - 4;
-      let show = ndc.z < 1 && x > 6 && x < W - 6 && top > 4 && y < H - 56 && !(l.frontOnly && camera.position.z < 1);
+      let show = ndc.z < 1 && x > 6 && x < W - 6 && top > 4 && y < H - (driven ? 6 : 56) && (!only || only.includes(l.id)) && !(l.frontOnly && camera.position.z < 1);
       // keep the text inside the frame, the leader stays on its anchor
       const half = l.w / 2 + 8;
       const shift = Math.min(0, W - half - x) + Math.max(0, half - x);
@@ -913,7 +949,7 @@ export function initLoop3D(container, opts = {}) {
     renderer.setSize(w, h);
     if (composer) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); }
     mistMat.uniforms.uPx.value = h * pixelRatio / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-    if (!touched) resetCamera();
+    if (driven) { if (opts.onResize) opts.onResize(); } else if (!touched) resetCamera();
   }
 
   // Slow device: lower the resolution step by step, then drop the glow
@@ -944,16 +980,39 @@ export function initLoop3D(container, opts = {}) {
     uTime.value = time;
     updateOrbit(dt);
 
-    const belt = time / CYCLE;                   // in rows
-    updateRobot(belt % 1);
-    updatePlants(belt);
     // Interval spraying: 2.5 s on, 2 s off
     const c = time % 4.5;
-    mistMat.uniforms.uLevel.value = 0.12 + 0.88 * smooth(0, 0.5, c) * (1 - smooth(2.3, 3.1, c));
-
     controls.update();
+    draw(time / CYCLE, 0.12 + 0.88 * smooth(0, 0.5, c) * (1 - smooth(2.3, 3.1, c)));
+  }
+  function draw(belt, spray, only) {             // belt position in rows
+    updateRobot(belt % 1);
+    updatePlants(belt);
+    mistMat.uniforms.uLevel.value = spray;
     if (composer) composer.render(); else renderer.render(scene, camera);
-    updateLabels();
+    updateLabels(only);
+  }
+
+  // Driven mode: render exactly one frame.
+  //   time, belt (rows), spray 0..1, pos/target [x,y,z], hfov (degrees),
+  //   shift [x,y] (fraction of the frame), labels [ids], dt (for adaptQuality)
+  //   crop { young, mature, extra: 'flower' | 'fruit' | null, scale }
+  function drive(f) {
+    if (f.dt) adaptQuality(f.dt);
+    uTime.value = f.time;
+    camera.position.set(...f.pos);
+    camera.lookAt(...f.target);
+    // constant horizontal angle, so nothing is cut off in narrow frames
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(f.hfov / 2)) / camera.aspect));
+    const [sx, sy] = f.shift || [0, 0], w = getW(), h = getH();
+    camera.setViewOffset(w, h, sx * w, sy * h, w, h);
+    camera.updateMatrixWorld();
+    mistMat.uniforms.uPx.value = h * pixelRatio / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    if (f.crop) {
+      YOUNG.set(f.crop.young); MATURE.set(f.crop.mature);
+      extra = f.crop.extra || null; cropScale = f.crop.scale;
+    }
+    draw(f.belt, f.spray, f.labels || []);
   }
   function start() { if (!running) { running = true; last = 0; rafId = requestAnimationFrame(frame); } }
   function stop()  { running = false; cancelAnimationFrame(rafId); }
@@ -961,7 +1020,7 @@ export function initLoop3D(container, opts = {}) {
   resize();
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(container);
-  start();
+  if (!driven) start();
 
   // Pause when the container is out of the viewport
   const visObserver = pauseWhenHidden
@@ -970,7 +1029,7 @@ export function initLoop3D(container, opts = {}) {
   if (visObserver) visObserver.observe(container);
 
   return {
-    renderer, scene, camera, controls,
+    renderer, scene, camera, controls, drive,
     dispose() {
       stop();
       resizeObserver.disconnect();
