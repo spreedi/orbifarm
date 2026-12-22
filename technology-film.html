@@ -5,84 +5,138 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>OrbiFarm® Technology Explained</title>
+<script type="importmap">
+{ "imports": {
+  "three": "./assets/vendor/three/build/three.module.js",
+  "three/addons/": "./assets/vendor/three/examples/jsm/"
+} }
+</script>
 <style>
-  /* Layout: Text links, Bühne rechts, Steuerung darunter. Farbwelt und Schrift aus dem Investorendeck. */
+  /* Layout: caption left, stage right, controls below. On phones the stage comes first. */
   :root {
-    --bg: #080d0a;
-    --bg-2: #0c1410;
-    --bg-3: #121e17;
-    --line: #1a2e22;
-    --line-2: #2c4a39;
-    --text: #e8f5e9;
-    --text-mute: #9dbfa7;
-    --text-dim: #7a9a83;
-    --accent: #00c853;
-    --accent-soft: rgba(0,200,83,0.14);
-    --warn: #e0b84c;
-    --water: #58b7d9;
-    --root: #c9b28a;
-    --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --bg: #080d0a; --bg-2: #0c1410; --bg-3: #121e17; --line: #1a2e22; --line-2: #2c4a39;
+    --text: #e8f5e9; --mute: #a9c4b0; --dim: #7a9a83; --accent: #00c853; --warn: #e0b84c;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
     color-scheme: dark;
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; }
-  body { font-size: 14px; }
-  html, body { height: auto; }
-  body { background: var(--bg); color: var(--text); font-family: var(--font); letter-spacing: -0.01em; }
-  .wrap {
-    max-width: 1320px; margin: 0 auto; padding-block: 20px 28px;
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-    display: flex; flex-direction: column; gap: 18px;
-  }
-  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-  .logo { font-weight: 700; font-size: 22px; letter-spacing: -0.02em; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 20px 16px 28px; display: grid; gap: 18px; }
+  .embed .wrap { max-width: none; padding: 2px 2px 4px; }
+  .embed .top { display: none; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .logo { font-weight: 700; font-size: 22px; }
   .logo b { color: var(--accent); }
-  .logo sup { font-size: 0.45em; }
-  .kicker { font-family: var(--mono); font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-dim); }
+  .logo sup { font-size: .45em; }
+  .lang { display: flex; gap: 6px; }
 
-  .player { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: center; }
-  @media (min-width: 940px) { .player { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: 36px; } }
+  .player { display: grid; gap: 18px; align-items: center; }
+  .stage { order: -1; }
+  @media (min-width: 900px) {
+    .player { grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: 32px; }
+    .stage { order: 0; }
+  }
 
-  .cap { min-width: 0; min-height: 13.5em; display: flex; flex-direction: column; gap: 14px; }
-  @media (min-width: 940px) { .cap { min-height: 0; } }
-  .cap .eyebrow { font-family: var(--mono); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
-  .cap.old .eyebrow { color: var(--warn); }
-  .cap h1 { margin: 0; font-size: clamp(26px, 3.3vw, 44px); line-height: 1.06; letter-spacing: -0.03em; font-weight: 700; text-wrap: balance; }
-  .cap p { margin: 0; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; color: var(--text-mute); max-width: 34em; }
-  .cap.swap > * { animation: capIn .45s ease both; }
-  @keyframes capIn { from { opacity: .45; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  /* All captions share one grid cell: the height never changes between chapters. */
+  .caps { display: grid; }
+  .cap { grid-area: 1 / 1; visibility: hidden; opacity: 0; transform: translateY(6px); align-self: center; }
+  .cap.on { visibility: visible; opacity: 1; transform: none; transition: opacity .5s ease, transform .5s ease; }
+  @media (max-width: 899px) { .cap { align-self: start; } }
+  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .cap:first-child .eyebrow { color: var(--warn); }
+  .cap h2 { margin: 8px 0 12px; font-size: clamp(24px, 2.9vw, 38px); line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
+  .cap p { margin: 0; font-size: clamp(16px, 1.45vw, 18px); color: var(--mute); text-wrap: pretty; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-  .stage { min-width: 0; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .stage svg { display: block; width: 100%; height: auto; }
+  .stage { position: relative; aspect-ratio: 10 / 7; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); container-type: size; }
+  @media (max-width: 599px) { .stage { aspect-ratio: 1; } }
+  .scene, .gl, .poster { position: absolute; inset: 0; }
+  .scene { padding: 4cqmin 4.5cqmin; }
+  .scene .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .gl, .poster { background: #0b0f0d; }
+  .poster { width: 100%; height: 100%; object-fit: cover; }
+  svg text { font: 600 21px var(--font); fill: var(--text); }
+  svg .m { font-weight: 400; fill: var(--mute); }
 
-  .ctl { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  button { font: inherit; color: var(--text); background: var(--bg-3); border: 1px solid var(--line-2); border-radius: 8px; padding: 9px 14px; cursor: pointer; }
+  .note { font-size: 13px; color: var(--mute); }
+  .tag { position: absolute; top: 4cqmin; left: 4.5cqmin; padding: 5px 12px; border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); font-size: 14px; font-weight: 600; background: var(--bg-2); }
+  .facts { position: absolute; left: 4.5cqmin; right: 4.5cqmin; bottom: 4cqmin; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fact { padding: 8px 12px; background: rgba(18, 30, 23, .92); border: 1px solid var(--line-2); border-radius: 8px; font-size: clamp(13px, 2.1cqw, 16px); line-height: 1.3; display: flex; align-items: center; }
+  .foot3d { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; }
+
+  /* Labels of the 3D model, same look as on the homepage */
+  .loop3d-labels { position: absolute; inset: 0; pointer-events: none; }
+  .loop3d-label { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity .35s ease; }
+  .loop3d-label.on { opacity: 1; }
+  .loop3d-label::before { content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(0, 200, 83, .55); }
+  .loop3d-label i { position: absolute; left: -.5px; bottom: 4px; height: var(--rise, 0px); width: 1px; background: rgba(255, 255, 255, .6); }
+  .loop3d-label span { position: absolute; left: 0; bottom: calc(var(--rise, 0px) + 8px); transform: translateX(calc(-50% + var(--shift, 0px))); padding: 4px 11px; border-radius: 14px; white-space: nowrap; font-size: 14px; font-weight: 600; background: rgba(8, 13, 10, .84); border: 1px solid rgba(255, 255, 255, .16); }
+
+  /* Chapter 3: day counter */
+  .days { position: absolute; left: 0; right: 0; top: 0; padding: 4cqmin 4.5cqmin 7cqmin; display: grid; grid-template-columns: auto 1fr; gap: 0 5cqw; align-items: center; background: linear-gradient(rgba(8, 13, 10, .94) 68%, transparent); }
+  .day { min-width: 4.2em; font-size: clamp(26px, 5.4cqw, 42px); font-weight: 700; line-height: 1.15; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .track { position: relative; height: 4px; border-radius: 2px; background: var(--line-2); }
+  .track i { position: absolute; inset: 0; border-radius: 2px; background: var(--accent); transform-origin: 0 0; }
+  .stages { grid-column: 2; display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: var(--mute); }
+  .days .note { grid-column: 1; }
+  @container (max-width: 520px) { .stages span:nth-child(even) { display: none; } }
+
+  /* Chapter 6: recipe */
+  .recipe { position: absolute; right: 4cqmin; top: 50%; transform: translateY(-50%); width: 36%; min-width: 210px; padding: 18px 20px; background: rgba(12, 20, 16, .96); border: 1px solid var(--line-2); border-radius: 12px; }
+  .recipe b { display: block; margin: 0 0 12px; font-size: 26px; line-height: 1.2; }
+  .bars { display: grid; gap: 11px; font-size: 14px; color: var(--mute); }
+  .bar { height: 8px; margin-top: 4px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transform-origin: 0 0; }
+  .recipe .note { margin-top: 12px; }
+  .crops { position: absolute; left: 4.5cqmin; top: 4cqmin; display: flex; flex-wrap: wrap; gap: 6px; }
+  .crops span { padding: 4px 12px; border: 1px solid var(--line-2); border-radius: 14px; font-size: 14px; color: var(--mute); background: rgba(8, 13, 10, .9); }
+  .crops .on { color: #04140a; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  @container (max-width: 520px) {
+    .recipe { left: 4cqmin; right: 4cqmin; top: auto; bottom: 4cqmin; width: auto; transform: none; padding: 12px 14px; }
+    .recipe b { font-size: 20px; margin-bottom: 6px; }
+    .bars { grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 13px; }
+    .recipe .note { margin-top: 8px; }
+  }
+
+  /* Chapter 7: module */
+  .module { display: flex; flex-direction: column; justify-content: space-between; }
+  .dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .dims div { font-size: clamp(13px, 2.1cqw, 16px); color: var(--mute); }
+  .dims b { display: block; font-size: clamp(22px, 5cqw, 38px); line-height: 1.15; color: var(--text); }
+  .module svg { position: static; width: 100%; height: auto; }
+  .area { display: grid; grid-template-columns: 1fr 8.39fr; gap: 2.5cqw; font-size: clamp(13px, 2.1cqw, 16px); color: var(--mute); }
+  .area b { font-size: clamp(15px, 2.8cqw, 21px); color: var(--text); white-space: nowrap; }
+  .area .big { font-weight: 700; font-size: clamp(26px, 6.4cqw, 48px); line-height: 1.15; color: var(--accent); font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; }
+  .area .big span { color: var(--text); }
+  .tiles { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr repeat(8, 1fr) .39fr; column-gap: 1cqw; }
+  .tiles i { height: 11cqh; border-radius: 4px; border: 1px solid var(--accent); background: rgba(0, 200, 83, .28); }
+  .tiles i:first-child { border-color: var(--mute); background: var(--bg-3); margin-right: 1cqw; }
+
+  /* Chapter 8: result */
+  .result { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+  .cmp h3 { margin: 0 0 5px; font-size: clamp(15px, 2.6cqw, 20px); line-height: 1.25; }
+  .cmp > div { display: grid; grid-template-columns: 5.8em 1fr; align-items: center; font-size: clamp(13px, 2.1cqw, 16px); color: var(--mute); line-height: 1.5; margin-top: 3px; }
+  .cmp > div:last-child { color: var(--text); }
+  .cmp .v { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .cmp .v i { flex: none; height: 3.6cqh; border-radius: 4px; background: var(--dim); }
+  .cmp > div:last-child i { background: var(--accent); }
+  .cmp > div:last-child b { color: var(--accent); font-size: 1.2em; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+  .pills span { padding: 4px 12px; border: 1px solid var(--line-2); border-radius: 14px; font-size: clamp(13px, 2cqw, 15px); background: var(--bg-3); }
+  .claim { display: flex; justify-content: space-between; align-items: baseline; font-size: clamp(20px, 4.4cqw, 32px); font-weight: 700; line-height: 1.2; }
+  .claim small { font-size: 16px; color: var(--accent); }
+
+  .ctl { display: flex; align-items: center; gap: 12px; }
+  button { font: inherit; font-size: 15px; color: var(--text); background: var(--bg-3); border: 1px solid var(--line-2); border-radius: 8px; padding: 9px 14px; cursor: pointer; }
   button:hover { border-color: var(--accent); }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #play { min-width: 7.5em; background: var(--accent); color: #04140a; border-color: var(--accent); font-weight: 600; }
-  .time { font-family: var(--mono); font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-  #seek { flex: 1 1 220px; min-width: 0; accent-color: var(--accent); }
-  .chapters { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chapters button { font-size: 13px; padding: 7px 11px; color: var(--text-mute); }
-  .chapters button[aria-current="true"] { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
-  .embed .top { display: none; }
-  .embed .wrap { max-width: none; padding: 2px 0 4px; }
-  .topr { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .lang { display: flex; gap: 6px; }
-  .lang button { font-family: var(--mono); font-size: 12px; padding: 5px 10px; color: var(--text-dim); }
-  .lang button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
-  .foot { font-size: 13px; line-height: 1.45; color: var(--text-dim); }
-
-  /* SVG-Typografie */
-  svg text { font-family: var(--font); fill: var(--text); }
-  .t { font-size: 20px; }
-  .ts { font-size: 16px; fill: var(--text-mute); }
-  .tm { font-family: var(--mono); font-size: 15px; letter-spacing: 0.16em; fill: var(--text-dim); text-transform: uppercase; }
-  .tv { font-family: var(--mono); fill: var(--accent); font-variant-numeric: tabular-nums; }
-  .dot { transition: fill .6s ease; }
-  @media (prefers-reduced-motion: reduce) { .cap.swap > * { animation: none; } .dot { transition: none; } }
+  #seek { flex: 1; min-width: 0; height: 28px; accent-color: var(--accent); }
+  .time { font-size: 14px; color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chapters { position: relative; display: flex; gap: 8px; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
+  .chapters button { flex: none; font-size: 14px; padding: 7px 12px; color: var(--mute); }
+  .chapters button[aria-current="true"], .lang button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: rgba(0, 200, 83, .14); }
+  @media (prefers-reduced-motion: reduce) { .cap.on, .loop3d-label { transition: none; } }
 </style>
 </head>
 <body>
@@ -90,688 +144,556 @@
 <div class="wrap">
   <div class="top">
     <div class="logo">Orbi<b>Farm</b><sup>®</sup></div>
-    <div class="topr">
-      <div class="kicker" id="kicker">Die Technologie in gut 100 Sekunden</div>
-      <div class="lang" role="group" aria-label="Sprache / Language">
-        <button type="button" id="lang-de" aria-pressed="true">DE</button>
-        <button type="button" id="lang-en" aria-pressed="false">EN</button>
-      </div>
+    <div class="lang" role="group" aria-label="Sprache / Language">
+      <button type="button" id="lang-de">DE</button>
+      <button type="button" id="lang-en">EN</button>
     </div>
   </div>
-
   <div class="player">
-    <div class="cap old" id="cap" aria-live="polite">
-      <div class="eyebrow" id="cap-eyebrow">Zum Vergleich: die herkömmliche Regalfarm</div>
-      <h1 id="cap-title">Die etablierte Technik: Im Regal steht die Pflanze still.</h1>
-      <p id="cap-body">Das ist nicht OrbiFarm. Das ist die heute am Markt etablierte Technik. Die Pflanzen stehen in festen Regalen und wachsen in Erde. Jede Arbeit muss zur Pflanze kommen. Luft und Klima in jedem Fach gleich zu halten, verlangt viel Technik. Die Pflanze wächst wie im Freiland in die Höhe, jedes Fach muss dafür Platz lassen. Das treibt die Investition. OrbiFarm beseitigt diese Nachteile.</p>
-    </div>
-    <div class="stage">
-      <svg id="svg" viewBox="0 0 1000 700" role="img" aria-label="Animierte Darstellung der OrbiFarm-Technologie">
-        <defs>
-          <linearGradient id="glowR" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#e0b84c" stop-opacity=".30"/><stop offset="1" stop-color="#e0b84c" stop-opacity="0"/></linearGradient>
-          <linearGradient id="glowL" x1="1" x2="0" y1="0" y2="0"><stop offset="0" stop-color="#e0b84c" stop-opacity=".30"/><stop offset="1" stop-color="#e0b84c" stop-opacity="0"/></linearGradient>
-        </defs>
-        <g id="s1"></g>
-        <g id="mach"></g>
-        <g id="s2o"></g>
-        <g id="s3o"></g>
-        <g id="s4"></g>
-        <g id="sg"></g>
-        <g id="s5"></g>
-        <g id="s6"></g>
-        <g id="s7"></g>
-      </svg>
+    <div class="caps" id="caps"></div>
+    <div class="stage" id="stage" role="img">
+      <img class="poster" id="poster" src="images/film-poster.webp" alt="" hidden>
+      <div class="gl" id="gl" hidden></div>
     </div>
   </div>
-
   <div class="ctl">
-    <button id="play" type="button">Pause</button>
-    <button id="restart" type="button">Von vorn</button>
-    <input id="seek" type="range" min="0" max="80" step="0.05" value="0" aria-label="Position im Film">
-    <span class="time" id="time">0:00 / 1:20</span>
+    <button id="play" type="button"></button>
+    <input id="seek" type="range" min="0" step="0.05" value="0">
+    <span class="time" id="time"></span>
   </div>
-  <div class="chapters" id="chapters" role="group" aria-label="Kapitel"></div>
-  <div class="foot" id="foot">Schematische Darstellung. Zahlen aus der OrbiFarm Investorenpräsentation, November 2026. Vergleichswerte für Regalfarmen sind Marktangaben.</div>
+  <div class="chapters" id="chapters" role="group"></div>
+  <div class="note" id="foot"></div>
+  <div class="sr" id="live" aria-live="polite"></div>
 </div>
 
-<script>
-(function () {
-  var NS = 'http://www.w3.org/2000/svg';
-  var LANG = 'de', REG = [];
-  var EMBED = /[?&]embed/.test(location.search);
-  if (EMBED) document.documentElement.classList.add('embed');
-  var FOOT = EMBED ? 'Schematische Darstellung. Vergleichswerte für Regalfarmen sind Marktangaben.'
-    : 'Schematische Darstellung. Zahlen aus der OrbiFarm Investorenpräsentation, November 2026. Vergleichswerte für Regalfarmen sind Marktangaben.';
-  try {
-    var h = (location.hash || '').replace('#', '');
-    LANG = h === 'en' || h === 'de' ? h : ((navigator.language || 'de').toLowerCase().indexOf('de') === 0 ? 'de' : 'en');
-  } catch (e) {}
-  var EN = {
-    'Herkömmliche Regalfarm, Seitenansicht': 'Conventional rack farm, side view', 'Etablierte Technik, nicht OrbiFarm': 'Established technology, not OrbiFarm', 'Platz für': 'Room for', 'Wuchshöhe': 'plant height', 'Erde': 'Soil',
-    'Capex: 2.000 bis 4.000 USD je m² Technik': 'Capex: USD 2,000 to 4,000 per m² equipment',
-    'Personal: 24 bis 44 % der Betriebskosten': 'Labour: 24 to 44% of operating costs',
-    'Gleiches Klima in jedem Fach: hoher Aufwand': 'Same climate in every slot: high effort',
-    'Erde und Wuchshöhe wie im Freiland': 'Soil and plant height as in the field',
-    'Aussaat': 'Seeding', 'Ernte': 'Harvest', 'Schema mit 6 Loops. Ein Standardmodul hat 30.': 'Diagram with 6 loops. A standard module has 30.',
-    'Wurzelraum mit Nebel': 'Root zone with mist', 'LED-Licht zwischen den Loops': 'LED light between the loops',
-    'Beispiel Erbse': 'Example: pea', 'Tag 0': 'Day 0', 'Tag ': 'Day ', 'Keimling': 'Seedling', 'Wachstum': 'Growth', 'Hülsen': 'Pods',
-    'Schnitt durch einen Loop': 'Section through a loop', 'LED-Licht': 'LED light', 'vollflächig zwischen den Loops': 'full surface between the loops',
-    'Blätter': 'Leaves', 'außen am Band, zum Licht': 'outside the belt, facing the light', 'Wurzeln': 'Roots', 'frei im Inneren des Loops': 'hanging free inside the loop',
-    'Sprüharm': 'Spray arm', 'vernebelt Wasser und Nährstoffe': 'mists water and nutrients', 'Kreislauf': 'Closed cycle', 'Rücklauf wird wiederverwendet': 'run-off is reused',
-    'über 90 % weniger Wasser': 'over 90% less water', 'Keine Erde, 0 Pestizide': 'No soil, 0 pesticides', 'Keine Kontamination': 'No contamination',
-    'Band, Seitenansicht': 'Belt, side view', 'Lage zur Schwerkraft': 'Position to gravity', 'Pflanze': 'Plant', 'Schwerkraft': 'Gravity',
-    'Mehr Wachstum': 'More growth', 'Höhere Nährstoffdichte': 'Higher nutrient density', 'Grundprinzip des Patents': 'Core of the patent',
-    'Beispiel Erbse, Wuchshöhe': 'Example: pea, plant height', '1,40 m': '1.40 m', '1,20 m': '1.20 m', '0,60 m': '0.60 m',
-    'Freiland': 'Open field', '1,20 bis 1,40 m hoch': '1.20 to 1.40 m tall', 'maximal 60 cm, buschig': '60 cm at most, bushy',
-    'Mehr Biomasse': 'More biomass', 'Weniger Platzbedarf': 'Less space needed', 'Mehr Pflanzen je Fläche': 'More plants per area',
-    'Maschine unverändert': 'Machine unchanged', 'Erbse': 'Pea', 'Kamille': 'Chamomile', 'Tomate': 'Tomato', 'Rezept': 'Recipe',
-    'Licht': 'Light', 'Nährstoffe': 'Nutrients', 'Klima': 'Climate', 'Balken schematisch': 'Bars are schematic',
-    '57 Kulturen parametriert, je 29 Werte': '57 crops parameterised, 29 values each',
-    'Standardmodul, Seitenansicht': 'Standard module, side view', 'Bandbreite 5,80 m': 'Belt width 5.80 m', '30 Loops': '30 loops',
-    'Grundfläche': 'Footprint', 'Anbaufläche': 'Growing area', 'rund 8x': 'about 8x',
-    'Erbsenernten pro Jahr': 'Pea harvests per year', 'Feld': 'Field', 'Wasserbedarf': 'Water demand', '100 %': '100%', 'unter 10 %': 'under 10%',
-    'Personalanteil an den Betriebskosten': 'Labour share of operating costs', 'Regalfarm': 'Rack farm', '24 bis 44 %': '24 to 44%', 'rund 4 %': 'about 4%',
-    '0 Pestizide': '0 pesticides', 'Kein Ackerland nötig': 'No farmland needed', 'Keine Erde, keine Kontamination': 'No soil, no contamination',
-    'Gravitation: buschiger Wuchs, mehr Biomasse': 'Gravity: bushy growth, more biomass',
-    'Pause': 'Pause', 'Abspielen': 'Play', 'Noch einmal': 'Play again', 'Von vorn': 'Restart',
-    'Die Technologie in gut 100 Sekunden': 'The technology in about 100 seconds',
-    'Schematische Darstellung. Zahlen aus der OrbiFarm Investorenpräsentation, November 2026. Vergleichswerte für Regalfarmen sind Marktangaben.': 'Schematic illustration. Figures from the OrbiFarm investor presentation, November 2026. Reference values for rack farms are market data.',
-    'Schematische Darstellung. Vergleichswerte für Regalfarmen sind Marktangaben.': 'Schematic illustration. Reference values for rack farms are market data.',
-    'Position im Film': 'Position in the film', 'Kapitel': 'Chapters', 'Animierte Darstellung der OrbiFarm-Technologie': 'Animated illustration of the OrbiFarm technology'
-  };
-  var SC_EN = [
-    { nav: 'So far: rack farm', eyebrow: 'For comparison: the conventional rack farm', title: 'The established technology: in a rack, the plant stands still.',
-      body: 'This is not OrbiFarm. It is the technology established in the market today. The plants sit in fixed racks and grow in soil. All work has to come to the plant. Keeping air and climate the same in every slot takes a lot of equipment. The plant grows upwards as it does in the field, so every slot has to leave room for it. This drives up the investment. OrbiFarm removes these drawbacks.' },
-    { nav: 'OrbiFarm: the belt', eyebrow: 'The OrbiFarm idea', title: 'The plants move, the machine stays put.',
-      body: 'OrbiFarm places the plants on one continuous belt. It runs through the hall in vertical loops. This way the farm uses the height of the building, and the plant comes to the work.' },
-    { nav: 'Plant journey', eyebrow: 'The journey of a plant', title: 'Seeding at one end, harvest at the other.',
-      body: 'The seed goes onto the belt at the front and grows on its way through the loops. At the end it is harvested automatically at one fixed point. A pea takes about two months to its first harvest.' },
-    { nav: 'Gravity', eyebrow: 'The core principle', title: 'Moving against gravity changes the plant.',
-      body: 'This is the core of the patent. On the belt, the plant keeps changing its position relative to gravity and has to reorient itself again and again. This increases growth and nutrient density. The plant also grows differently than in nature: a pea reaches 1.20 to 1.40 metres in the field, but 60 centimetres at most in the OrbiFarm. It is bushy, has more biomass and needs less space. More plants grow on the same area.' },
-    { nav: 'Inside the loop', eyebrow: 'Inside the loop', title: 'Roots in the mist, leaves in the light.',
-      body: 'The roots hang free inside the loop. A spray arm mists them with water and nutrients. Whatever the plant does not take up runs back into the cycle. On the outside, the leaves pass the LED light. There is no soil. So no germs, heavy metals or pesticide residues from the ground reach the plant.' },
-    { nav: 'Recipe', eyebrow: 'The recipe', title: 'New crop, same machine.',
-      body: 'Light, nutrients, climate and CO2 are set for each crop and growth stage. A different crop needs a different recipe, not a different machine. 57 crops are already parameterised.' },
-    { nav: 'Module', eyebrow: 'The standard module', title: 'Eight times more growing area than floor space.',
-      body: 'One module has 30 loops and is 12 metres high. 524 m² of floor space carry 4,394 m² of growing area. No farmland is needed.' },
-    { nav: 'Result', eyebrow: 'The result', title: 'Six pea harvests a year instead of one.',
-      body: 'The closed cycle saves over 90 percent of water compared with open-field farming. The hall needs no pesticides. Because the belt does the work, labour accounts for about 4 percent of operating costs.' }
-  ];
-  var $ = function (id) { return document.getElementById(id); };
-  function el(name, attrs, parent, text) {
-    var e = document.createElementNS(NS, name);
-    for (var k in attrs) e.setAttribute(k, attrs[k]);
-    if (text != null) { e.textContent = L(text); REG.push([e, text]); }
-    if (parent) parent.appendChild(e);
-    return e;
-  }
-  function L(s) { return (LANG === 'en' && EN.hasOwnProperty(s)) ? EN[s] : s; }
-  var clamp = function (x) { return x < 0 ? 0 : x > 1 ? 1 : x; };
-  var seg = function (x, a, b) { return clamp((x - a) / (b - a)); };
-  var ease = function (x) { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
-  var lerp = function (a, b, k) { return a + (b - a) * k; };
-  var fract = function (x) { return ((x % 1) + 1) % 1; };
-  var C = { line: '#2c4a39', steel: '#4a6b57', text: '#e8f5e9', mute: '#9dbfa7', dim: '#7a9a83', acc: '#00c853', warn: '#e0b84c', water: '#58b7d9', root: '#c9b28a', bg3: '#121e17' };
+<script type="module">
+const EMBED = /[?&]embed/.test(location.search);
+if (EMBED) document.documentElement.classList.add('embed');
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
 
-  function chip(parent, x, y, w, txt, h) {
-    h = h || 46;
-    var g = el('g', {}, parent);
-    el('rect', { x: x, y: y, width: w, height: h, rx: 8, fill: C.bg3, stroke: C.line }, g);
-    el('text', { x: x + 16, y: y + h / 2 + 7, class: 't' }, g, txt);
-    return g;
-  }
+// ---------------------------------------------------------------------------
+// Language: every text is a [German, English] pair
+// ---------------------------------------------------------------------------
+let lang = 'de';
+const texts = [];                                  // [setter, pair]
+const L = (pair) => (typeof pair === 'string' ? pair : pair[lang === 'en' ? 1 : 0]);
+const bind = (pair, set) => { texts.push([set, pair]); set(L(pair)); };
 
-  var SC = [
-    { nav: 'Bisher: Regalfarm', dur: 14, eyebrow: 'Zum Vergleich: die herkömmliche Regalfarm', title: 'Die etablierte Technik: Im Regal steht die Pflanze still.',
-      body: 'Das ist nicht OrbiFarm. Das ist die heute am Markt etablierte Technik. Die Pflanzen stehen in festen Regalen und wachsen in Erde. Jede Arbeit muss zur Pflanze kommen. Luft und Klima in jedem Fach gleich zu halten, verlangt viel Technik. Die Pflanze wächst wie im Freiland in die Höhe, jedes Fach muss dafür Platz lassen. Das treibt die Investition. OrbiFarm beseitigt diese Nachteile.' },
-    { nav: 'OrbiFarm: das Band', dur: 10, eyebrow: 'Die Idee von OrbiFarm', title: 'Die Pflanzen bewegen sich, die Maschine steht.',
-      body: 'OrbiFarm setzt die Pflanzen auf ein durchgehendes Band. Es läuft in vertikalen Schleifen durch die Halle, den Loops. So nutzt die Farm die Höhe, und die Pflanze kommt zur Arbeit.' },
-    { nav: 'Weg der Pflanze', dur: 14, eyebrow: 'Der Weg der Pflanze', title: 'Aussaat an einem Ende, Ernte am anderen.',
-      body: 'Der Samen kommt vorne auf das Band und wächst auf dem Weg durch die Loops. Am Ende wird an einem festen Punkt automatisch geerntet. Eine Erbse braucht bis zur ersten Ernte rund zwei Monate.' },
-    { nav: 'Gravitation', dur: 18, eyebrow: 'Das Grundprinzip', title: 'Bewegung gegen die Schwerkraft verändert die Pflanze.',
-      body: 'Das ist der Kern des Patents. Auf dem Band ändert die Pflanze ständig ihre Lage zur Erdanziehung und richtet sich immer wieder neu aus. Das erhöht Wachstum und Nährstoffdichte. Die Pflanze wächst auch anders als in der Natur: Eine Erbse wird im Freiland 1,20 bis 1,40 Meter hoch, in der OrbiFarm höchstens 60 Zentimeter. Sie ist buschig, hat mehr Biomasse und braucht weniger Platz. So wachsen mehr Pflanzen auf gleicher Fläche.' },
-    { nav: 'Im Loop', dur: 13, eyebrow: 'Im Loop', title: 'Wurzeln im Nebel, Blätter im Licht.',
-      body: 'Die Wurzeln hängen frei im Inneren des Loops. Ein Sprüharm vernebelt Wasser mit Nährstoffen. Was die Pflanze nicht aufnimmt, läuft zurück in den Kreislauf. Außen laufen die Blätter am LED-Licht vorbei. Erde gibt es nicht. Damit gelangen auch keine Keime, Schwermetalle oder Pestizidrückstände aus dem Boden in die Pflanze.' },    { nav: 'Rezept', dur: 12, eyebrow: 'Das Rezept', title: 'Neue Kultur, gleiche Maschine.',
-      body: 'Licht, Nährstoffe, Klima und CO2 werden je Kultur und Wachstumsphase eingestellt. Eine andere Kultur braucht ein anderes Rezept, keine andere Maschine. 57 Kulturen sind bereits parametriert.' },
-    { nav: 'Modul', dur: 11, eyebrow: 'Das Standardmodul', title: 'Achtmal so viel Anbaufläche wie Grundfläche.',
-      body: 'Ein Modul hat 30 Loops und ist 12 Meter hoch. Auf 524 m² Hallenboden entstehen 4.394 m² Anbaufläche. Ackerland wird nicht gebraucht.' },
-    { nav: 'Ergebnis', dur: 11, eyebrow: 'Das Ergebnis', title: 'Sechs Erbsenernten im Jahr statt einer.',
-      body: 'Der geschlossene Kreislauf spart über 90 Prozent Wasser gegenüber dem Freiland. Pestizide braucht die Halle nicht. Weil das Band die Arbeit übernimmt, liegt der Personalanteil an den Betriebskosten bei rund 4 Prozent.' }
-  ];
-  var start = [], T = 0;
-  SC.forEach(function (s) { start.push(T); T += s.dur; });
+// ---------------------------------------------------------------------------
+// Chapters. Figures: OrbiFarm investor presentation, November 2026.
+// ---------------------------------------------------------------------------
+const CH = [
+  { dur: 10, nav: ['Bisher: Regalfarm', 'So far: rack farm'], eyebrow: ['Zum Vergleich: die Regalfarm', 'For comparison: the rack farm'],
+    title: ['Im Regal steht die Pflanze still.', 'In a rack, the plant stands still.'],
+    body: ['Das ist die heute etablierte Technik, nicht OrbiFarm. Jede Arbeit muss zur Pflanze kommen, und jedes Fach braucht gleiches Klima und Platz nach oben.',
+      'This is today’s established technology, not OrbiFarm. All work has to come to the plant, and every slot needs the same climate and headroom.'] },
+  { dur: 12, nav: ['OrbiFarm: das Band', 'OrbiFarm: the belt'], eyebrow: ['Die Idee von OrbiFarm', 'The OrbiFarm idea'],
+    title: ['Die Pflanzen bewegen sich, die Maschine steht.', 'The plants move, the machine stays put.'],
+    body: ['Ein durchgehendes Band trägt die Pflanzen in vertikalen Schleifen durch die Halle, den Loops. So kommt die Pflanze zur Arbeit.',
+      'One continuous belt carries the plants through the hall in vertical loops. This way the plant comes to the work.'] },
+  { dur: 14, nav: ['Weg der Pflanze', 'Plant journey'], eyebrow: ['Der Weg der Pflanze', 'The journey of a plant'],
+    title: ['Aussaat an einem Ende, Ernte am anderen.', 'Seeding at one end, harvest at the other.'],
+    body: ['Die Pflanze wächst auf dem Weg durch die Loops und wird an einem festen Punkt automatisch geerntet. Eine Erbse braucht dafür rund zwei Monate.',
+      'The plant grows on its way through the loops and is harvested automatically at one fixed point. A pea takes about two months.'] },
+  { dur: 17, nav: ['Gravitation', 'Gravity'], eyebrow: ['Das Grundprinzip des Patents', 'The core of the patent'],
+    title: ['Bewegung gegen die Schwerkraft verändert die Pflanze.', 'Moving against gravity changes the plant.'],
+    body: ['Auf dem Band muss sich die Pflanze ständig neu ausrichten. Eine Erbse bleibt dadurch niedrig und buschig und bildet mehr Biomasse.',
+      'On the belt, the plant has to reorient itself all the time. As a result, a pea stays low and bushy and builds more biomass.'] },
+  { dur: 14, nav: ['Im Loop', 'Inside the loop'], eyebrow: ['Im Loop', 'Inside the loop'],
+    title: ['Wurzeln im Nebel, Blätter im Licht.', 'Roots in the mist, leaves in the light.'],
+    body: ['Ein Sprüharm vernebelt Wasser mit Nährstoffen, der Rest läuft zurück in den Kreislauf. Ohne Erde gelangt auch keine Belastung aus dem Boden in die Pflanze.',
+      'A spray arm mists water and nutrients, the rest runs back into the cycle. Without soil, no contaminants from the ground reach the plant.'] },
+  { dur: 12, nav: ['Rezept', 'Recipe'], eyebrow: ['Das Rezept', 'The recipe'],
+    title: ['Neue Kultur, gleiche Maschine.', 'New crop, same machine.'],
+    body: ['Licht, Nährstoffe, Klima und CO₂ werden je Kultur und Wachstumsphase eingestellt. 57 Kulturen sind bereits parametriert.',
+      'Light, nutrients, climate and CO₂ are set for each crop and growth stage. 57 crops are already parameterised.'] },
+  { dur: 10, nav: ['Modul', 'Module'], eyebrow: ['Das Standardmodul', 'The standard module'],
+    title: ['Achtmal so viel Anbaufläche wie Grundfläche.', 'Eight times more growing area than floor space.'],
+    body: ['Weil das Band in die Höhe läuft, entstehen auf 524 m² Hallenboden 4.394 m² Anbaufläche. Ackerland wird nicht gebraucht.',
+      'Because the belt runs upwards, 524 m² of floor space carry 4,394 m² of growing area. No farmland is needed.'] },
+  { dur: 11, nav: ['Ergebnis', 'Result'], eyebrow: ['Das Ergebnis', 'The result'],
+    title: ['Sechs Erbsenernten im Jahr statt einer.', 'Six pea harvests a year instead of one.'],
+    body: ['Der geschlossene Kreislauf spart über 90 Prozent Wasser gegenüber dem Freiland. Das Band übernimmt die Arbeit, das senkt den Personalanteil.',
+      'The closed cycle saves over 90 percent of water compared with open-field farming. The belt does the work, which lowers the labour share.'] },
+];
+let T = 0;
+for (const c of CH) { c.start = T; T += c.dur; }
 
-  /* ---------- Szene 1: Regalfarm ---------- */
-  var s1 = $('s1'), lift = {};
-  (function () {
-    el('text', { x: 60, y: 92, class: 'tm' }, s1, 'Herkömmliche Regalfarm, Seitenansicht');
-    el('rect', { x: 600, y: 66, width: 360, height: 40, rx: 8, fill: C.bg3, stroke: C.warn, 'stroke-width': 1.5 }, s1);
-    el('text', { x: 780, y: 92, class: 'ts', 'text-anchor': 'middle', style: 'fill:' + C.warn + ';font-weight:600' }, s1, 'Etablierte Technik, nicht OrbiFarm');
-    el('line', { x1: 30, y1: 600, x2: 970, y2: 600, stroke: C.line, 'stroke-width': 2 }, s1);
-    lift.clim = el('g', {}, s1);
-    var TEMP = ['#ff6b5e', '#e0b84c', '#58b7d9'], PAT = [[0, 0, 1, 2, 2], [0, 1, 1, 1, 2], [1, 0, 1, 2, 1]];
-    [150, 410, 670].forEach(function (r, ri) {
-      el('line', { x1: r, y1: 130, x2: r, y2: 600, stroke: C.steel, 'stroke-width': 4 }, s1);
-      el('line', { x1: r + 190, y1: 130, x2: r + 190, y2: 600, stroke: C.steel, 'stroke-width': 4 }, s1);
-      for (var j = 0; j < 5; j++) {
-        var y = 200 + j * 90;
-        el('rect', { x: r + 4, y: y - 66, width: 182, height: 56, fill: TEMP[PAT[ri][j]], opacity: .26 }, lift.clim);
-        el('line', { x1: r, y1: y, x2: r + 190, y2: y, stroke: C.steel, 'stroke-width': 4 }, s1);
-        el('rect', { x: r + 8, y: y - 10, width: 174, height: 8, rx: 2, fill: '#7a5a3c' }, s1);
-        el('line', { x1: r + 14, y1: y - 62, x2: r + 176, y2: y - 62, stroke: C.warn, 'stroke-width': 3, opacity: .8 }, s1);
-        for (var k = 0; k < 5; k++) {
-          var x = r + 25 + k * 35;
-          el('line', { x1: x, y1: y - 2, x2: x, y2: y - 14, stroke: C.acc, 'stroke-width': 2 }, s1);
-          el('circle', { cx: x, cy: y - 19, r: 7, fill: C.acc }, s1);
-        }
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const seg = (x, a, b) => clamp((x - a) / (b - a));
+const ease = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const mix = (a, b, k) => a + (b - a) * k;
+const h = (tag, cls, parent, pair) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (parent) parent.appendChild(e);
+  if (pair) bind(pair, (s) => { e.textContent = s; });
+  return e;
+};
+const s = (tag, attrs, parent, pair) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  if (pair) bind(pair, (t) => { e.textContent = t; });
+  return e;
+};
+const op = (e, v) => { e.style.opacity = v; };
+const scene = (cls = '') => { const e = h('div', 'scene ' + cls, stage); e.style.display = 'none'; return e; };
+// viewBox for wide and narrow stages
+const views = [];
+const art = (parent, wide, narrow) => { const e = s('svg', { class: 'art', 'aria-hidden': 'true' }, parent); views.push([e, wide, narrow || wide]); return e; };
+const facts = (parent, pairs) => { const f = h('div', 'facts', parent); return pairs.map((p) => h('div', 'fact', f, p)); };
+const C = { line: '#2c4a39', steel: '#5d7d6a', leaf: '#35b45a', leaf2: '#1f8a42', stem: '#4fae5f', field: '#7fa652', field2: '#5f8440', warn: '#e0b84c', water: '#58b7d9', root: '#d8c7a2' };
+const LEAF = 'M0 0 C6 -9 20 -11 30 0 C20 9 6 8 0 0 Z';
+const leaf = (parent, x, y, rot, size, fill) => s('path', { d: LEAF, fill, transform: `translate(${x} ${y}) rotate(${rot}) scale(${size})` }, parent);
+
+// ---------------------------------------------------------------------------
+// Chapter 1: rack farm (drawing)
+// ---------------------------------------------------------------------------
+const rack = (() => {
+  const el = scene(), g = art(el, '0 40 1000 700', '50 10 800 800');
+  s('line', { x1: -200, y1: 520, x2: 1200, y2: 520, stroke: C.line, 'stroke-width': 2 }, g);
+  const climate = s('g', {}, g), frame = s('g', {}, g);
+  const TEMP = ['#ff6b5e', '#e0b84c', '#58b7d9'], PATTERN = [[0, 0, 1, 2], [0, 1, 1, 2], [1, 0, 2, 1]];
+  [90, 395, 700].forEach((x, r) => {
+    for (let j = 0; j < 4; j++) {
+      const y = 220 + j * 95;
+      s('rect', { x: x + 4, y: y - 86, width: 202, height: 76, fill: TEMP[PATTERN[r][j]] }, climate);
+      s('rect', { x: x + 14, y: y - 84, width: 182, height: 5, rx: 2.5, fill: '#fff3cf' }, frame);
+      s('path', { d: `M${x + 14} ${y - 79} H${x + 196} L${x + 204} ${y - 10} H${x + 6} Z`, fill: '#ffe7a3', opacity: .07 }, frame);
+      for (let k = 0; k < 6; k++) {
+        const px = x + 22 + k * 33.5, big = .62 + ((k * 7 + j * 3 + r) % 4) * .05;
+        [-160, -125, -90, -55, -20].forEach((a, i) => leaf(frame, px, y - 12, a, big * (i % 2 ? 1 : .8), i % 2 ? C.leaf : C.leaf2));
       }
-    });
-    var g = el('g', {}, s1);
-    lift.a = el('line', { stroke: C.mute, 'stroke-width': 3 }, g);
-    lift.b = el('line', { stroke: C.mute, 'stroke-width': 3 }, g);
-    lift.p = el('rect', { width: 50, height: 6, fill: C.text }, g);
-    lift.body = el('rect', { width: 14, height: 30, rx: 5, fill: C.text }, g);
-    lift.head = el('circle', { r: 7, fill: C.text }, g);
-    lift.arm = el('line', { stroke: C.text, 'stroke-width': 4, 'stroke-linecap': 'round' }, g);
-    lift.hgt = el('g', {}, s1);
-    el('line', { x1: 136, y1: 318, x2: 136, y2: 380, stroke: C.text, 'stroke-width': 1.5 }, lift.hgt);
-    el('line', { x1: 129, y1: 318, x2: 143, y2: 318, stroke: C.text, 'stroke-width': 1.5 }, lift.hgt);
-    el('line', { x1: 129, y1: 380, x2: 143, y2: 380, stroke: C.text, 'stroke-width': 1.5 }, lift.hgt);
-    el('text', { x: 124, y: 346, class: 'ts', 'text-anchor': 'end', style: 'fill:' + C.text }, lift.hgt, 'Platz für');
-    el('text', { x: 124, y: 366, class: 'ts', 'text-anchor': 'end', style: 'fill:' + C.text }, lift.hgt, 'Wuchshöhe');
-    el('text', { x: 60, y: 396 + 90, class: 'ts', style: 'fill:#b98a5e' }, lift.hgt, 'Erde');
-    el('line', { x1: 100, y1: 481, x2: 156, y2: 466, stroke: '#b98a5e', 'stroke-width': 1.5 }, lift.hgt);
-    lift.c1 = chip(s1, 40, 612, 450, 'Capex: 2.000 bis 4.000 USD je m² Technik', 40);
-    lift.c2 = chip(s1, 510, 612, 450, 'Personal: 24 bis 44 % der Betriebskosten', 40);
-    lift.c3 = chip(s1, 40, 656, 450, 'Gleiches Klima in jedem Fach: hoher Aufwand', 40);
-    lift.c4 = chip(s1, 510, 656, 450, 'Erde und Wuchshöhe wie im Freiland', 40);
-  })();
-  function scene1(p) {
-    var x, py, arm = 0, side = -1;
-    if (p < .22) { x = 375; py = lerp(594, 294, ease(p / .22)); }
-    else if (p < .38) { x = 375; py = 294; arm = seg(p, .22, .27) * (1 - seg(p, .34, .38)); }
-    else if (p < .5) { x = 375; py = lerp(294, 594, ease(seg(p, .38, .5))); }
-    else if (p < .6) { x = lerp(375, 635, ease(seg(p, .5, .6))); py = 594; }
-    else if (p < .8) { x = 635; py = lerp(594, 204, ease(seg(p, .6, .8))); }
-    else { x = 635; py = 204; arm = seg(p, .8, .86); side = 1; }
-    lift.p.setAttribute('x', x - 25); lift.p.setAttribute('y', py);
-    lift.a.setAttribute('x1', x - 20); lift.a.setAttribute('y1', 600); lift.a.setAttribute('x2', x + 20); lift.a.setAttribute('y2', py + 6);
-    lift.b.setAttribute('x1', x + 20); lift.b.setAttribute('y1', 600); lift.b.setAttribute('x2', x - 20); lift.b.setAttribute('y2', py + 6);
-    lift.body.setAttribute('x', x - 7); lift.body.setAttribute('y', py - 30);
-    lift.head.setAttribute('cx', x); lift.head.setAttribute('cy', py - 38);
-    lift.arm.setAttribute('x1', x); lift.arm.setAttribute('y1', py - 22);
-    lift.arm.setAttribute('x2', x + side * 28 * arm); lift.arm.setAttribute('y2', py - 22 - 4 * arm);
-    lift.c1.setAttribute('opacity', seg(p, .1, .16));
-    lift.c2.setAttribute('opacity', seg(p, .28, .34));
-    lift.clim.setAttribute('opacity', seg(p, .46, .56));
-    lift.c3.setAttribute('opacity', seg(p, .5, .56));
-    lift.hgt.setAttribute('opacity', seg(p, .68, .74));
-    lift.c4.setAttribute('opacity', seg(p, .72, .78));
-  }
-
-  /* ---------- Maschine: Band mit 6 Loops (Szenen 2, 3, 5) ---------- */
-  var mach = $('mach'), s2o = $('s2o'), s3o = $('s3o');
-  var CX = [150, 290, 430, 570, 710, 850], TOP = 190, BOT = 540;
-  var bandD = 'M 30 575 H 80 A 35 35 0 0 0 115 540';
-  CX.forEach(function (c, i) {
-    bandD += ' V ' + TOP + ' A 35 35 0 0 1 ' + (c + 35) + ' ' + TOP + ' V ' + BOT;
-    bandD += i < 5 ? ' A 35 35 0 0 0 ' + (CX[i + 1] - 35) + ' ' + BOT : ' A 35 35 0 0 0 920 575 H 975';
+      s('rect', { x: x + 6, y: y - 13, width: 198, height: 11, rx: 3, fill: '#46544c' }, frame);
+      s('rect', { x, y: y - 2, width: 210, height: 5, fill: C.steel }, frame);
+    }
+    for (const px of [x, x + 205]) s('rect', { x: px, y: 122, width: 5, height: 398, fill: C.steel }, frame);
   });
-  var M = { plants: [] };
-  (function () {
-    el('line', { x1: 10, y1: 612, x2: 990, y2: 612, stroke: C.line, 'stroke-width': 2 }, mach);
-    M.mist = el('g', {}, mach);
-    CX.forEach(function (c) { el('rect', { x: c - 27, y: 185, width: 54, height: 360, rx: 22, fill: C.water, opacity: .16 }, M.mist); });
-    M.led = el('g', {}, mach);
-    [80, 220, 360, 500, 640, 780, 920].forEach(function (x) {
-      el('rect', { x: x - 26, y: 205, width: 52, height: 320, rx: 10, fill: C.warn, opacity: .07 }, M.led);
-      el('line', { x1: x, y1: 205, x2: x, y2: 525, stroke: C.warn, 'stroke-width': 3, 'stroke-linecap': 'round' }, M.led);
+  // worker on a scissor lift
+  const lift = s('g', {}, g);
+  const legs = [0, 1, 2, 3].map(() => s('line', { stroke: '#a9c4b0', 'stroke-width': 4, 'stroke-linecap': 'round' }, lift));
+  const man = s('g', {}, lift);
+  s('rect', { x: -34, y: 0, width: 68, height: 7, rx: 2, fill: C.warn }, man);
+  s('path', { d: 'M-32 0 V-26 M32 0 V-26 M-32 -26 H32', stroke: C.warn, 'stroke-width': 2.5, fill: 'none' }, man);
+  s('path', { d: 'M-6 0 V-24 M6 0 V-24', stroke: '#dfe9e1', 'stroke-width': 8, 'stroke-linecap': 'round' }, man);
+  s('rect', { x: -10, y: -58, width: 20, height: 36, rx: 8, fill: '#fff' }, man);
+  s('circle', { cx: 0, cy: -69, r: 9, fill: '#dfe9e1' }, man);
+  const arm = s('line', { x1: 0, y1: -48, stroke: '#fff', 'stroke-width': 7, 'stroke-linecap': 'round' }, man);
+  // headroom marker
+  const room = s('g', {}, g);
+  s('path', { d: 'M618 230 V307 M610 230 H626 M610 307 H626', stroke: '#fff', 'stroke-width': 2.5 }, room);
+  h('div', 'tag', el, ['Etablierte Technik, nicht OrbiFarm', 'Established technology, not OrbiFarm']);
+  const f = facts(el, [
+    ['Personal: 24 bis 44 % der Betriebskosten', 'Labour: 24 to 44% of operating costs'],
+    ['Capex: 2.000 bis 4.000 USD je m² Technik', 'Capex: USD 2,000 to 4,000 per m² equipment'],
+    ['Klima in jedem Fach: hoher Aufwand', 'Climate in every slot: high effort'],
+    ['Platz für die volle Wuchshöhe', 'Room for the full plant height']]);
+  return { el, update(p) {
+    const y = p < .4 ? mix(508, 298, ease(p / .3)) : mix(298, 203, ease(seg(p, .5, .65)));
+    const reach = Math.max(seg(p, .3, .34) * (1 - seg(p, .44, .48)), seg(p, .68, .72));
+    const dir = p < .5 ? -1 : 1, x = 347, mid = (y + 7 + 520) / 2;
+    man.setAttribute('transform', `translate(${x} ${y})`);
+    [[-26, 520, 26, mid], [26, 520, -26, mid], [-26, mid, 26, y + 7], [26, mid, -26, y + 7]].forEach(([a, b, c, d], i) => {
+      legs[i].setAttribute('x1', x + a); legs[i].setAttribute('y1', b); legs[i].setAttribute('x2', x + c); legs[i].setAttribute('y2', d);
     });
-    M.band = el('path', { d: bandD, fill: 'none', stroke: C.steel, 'stroke-width': 5, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1 }, mach);
-    el('rect', { x: 20, y: 546, width: 36, height: 22, rx: 4, fill: C.bg3, stroke: C.mute, 'stroke-width': 2 }, mach);
-    el('rect', { x: 944, y: 584, width: 40, height: 22, rx: 4, fill: C.bg3, stroke: C.mute, 'stroke-width': 2 }, mach);
-    el('text', { x: 20, y: 646, class: 't' }, mach, 'Aussaat');
-    el('text', { x: 984, y: 646, class: 't', 'text-anchor': 'end' }, mach, 'Ernte');
-    el('text', { x: 500, y: 680, class: 'ts', 'text-anchor': 'middle' }, mach, 'Schema mit 6 Loops. Ein Standardmodul hat 30.');
-    M.pg = el('g', {}, mach);
-    for (var k = 0; k < 46; k++) {
-      var g = el('g', {}, M.pg);
-      M.plants.push({ g: g,
-        root: el('line', { stroke: C.root, 'stroke-width': 2, 'stroke-linecap': 'round' }, g),
-        stem: el('line', { stroke: C.acc, 'stroke-width': 2 }, g),
-        leaf: el('circle', { fill: C.acc }, g) });
-    }
-    M.ring = el('circle', { r: 24, fill: 'none', stroke: C.text, 'stroke-width': 2, 'stroke-dasharray': '5 5' }, mach);
-
-    // Beschriftung Szene 2
-    M.la = el('g', {}, s2o);
-    el('line', { x1: 430, y1: 118, x2: 430, y2: 215, stroke: C.mute, 'stroke-width': 1.5 }, M.la);
-    el('circle', { cx: 430, cy: 215, r: 4, fill: C.mute }, M.la);
-    el('text', { x: 430, y: 106, class: 't', 'text-anchor': 'middle' }, M.la, 'Wurzelraum mit Nebel');
-    M.lb = el('g', {}, s2o);
-    el('line', { x1: 780, y1: 118, x2: 780, y2: 205, stroke: C.mute, 'stroke-width': 1.5 }, M.lb);
-    el('text', { x: 780, y: 106, class: 't', 'text-anchor': 'middle' }, M.lb, 'LED-Licht zwischen den Loops');
-
-    // Anzeige Szene 3
-    el('text', { x: 40, y: 48, class: 'tm' }, s3o, 'Beispiel Erbse');
-    M.day = el('text', { x: 40, y: 100, class: 'tv', 'font-size': 44 }, s3o, 'Tag 0');
-    el('line', { x1: 300, y1: 62, x2: 950, y2: 62, stroke: C.line, 'stroke-width': 4, 'stroke-linecap': 'round' }, s3o);
-    M.bar = el('line', { x1: 300, y1: 62, x2: 300, y2: 62, stroke: C.acc, 'stroke-width': 4, 'stroke-linecap': 'round' }, s3o);
-    [[0, 'Aussaat', 'start'], [.2, 'Keimling', 'middle'], [.5, 'Wachstum', 'middle'], [.8, 'Hülsen', 'middle'], [1, 'Ernte', 'end']].forEach(function (a) {
-      var x = 300 + 650 * a[0];
-      el('line', { x1: x, y1: 54, x2: x, y2: 70, stroke: C.dim, 'stroke-width': 2 }, s3o);
-      el('text', { x: x, y: 100, class: 'ts', 'text-anchor': a[2] }, s3o, a[1]);
-    });
-    M.mark = el('circle', { cy: 62, r: 8, fill: C.acc }, s3o);
-  })();
-  // Bahnpunkte vorab berechnen
-  var PTS = [], NP = 900;
-  (function () {
-    var L = M.band.getTotalLength();
-    for (var i = 0; i <= NP; i++) { var q = M.band.getPointAtLength(L * i / NP); PTS.push([q.x, q.y]); }
-  })();
-  function at(s, tb) {
-    tb = tb || PTS;
-    var np = tb.length - 1, f = clamp(s) * np, i = Math.min(np - 1, Math.floor(f)), k = f - i;
-    var a = tb[i], b = tb[i + 1], tx = b[0] - a[0], ty = b[1] - a[1], n = Math.hypot(tx, ty) || 1;
-    return { x: lerp(a[0], b[0], k), y: lerp(a[1], b[1], k), nx: ty / n, ny: -tx / n };
-  }
-  var PASS = 11.2, T0 = SC[1].dur + 1.1;
-  function plants(tm, op) {
-    var base = (tm - T0) / PASS;
-    M.pg.setAttribute('opacity', op);
-    if (op <= 0) return;
-    for (var k = 0; k < M.plants.length; k++) {
-      var s = fract(k / M.plants.length + base), q = at(s), P = M.plants[k];
-      var stem = 5 + 13 * s, rt = 3 + 12 * s;
-      P.stem.setAttribute('x1', q.x); P.stem.setAttribute('y1', q.y);
-      P.stem.setAttribute('x2', q.x + q.nx * stem); P.stem.setAttribute('y2', q.y + q.ny * stem);
-      P.root.setAttribute('x1', q.x); P.root.setAttribute('y1', q.y);
-      P.root.setAttribute('x2', q.x - q.nx * rt); P.root.setAttribute('y2', q.y - q.ny * rt);
-      P.leaf.setAttribute('cx', q.x + q.nx * (stem + 2)); P.leaf.setAttribute('cy', q.y + q.ny * (stem + 2));
-      P.leaf.setAttribute('r', 2.5 + 6.5 * s);
-      P.g.setAttribute('opacity', Math.min(seg(s, 0, .02), 1 - seg(s, .985, 1)));
-    }
-  }
-  function scene2(p, local) {
-    M.band.setAttribute('stroke-dashoffset', 1 - ease(seg(p, 0, .42)));
-    M.mist.setAttribute('opacity', seg(p, .36, .5));
-    M.led.setAttribute('opacity', seg(p, .46, .6));
-    plants(local, seg(p, .58, .72));
-    M.la.setAttribute('opacity', seg(p, .42, .52));
-    M.lb.setAttribute('opacity', seg(p, .52, .62));
-    M.ring.setAttribute('opacity', 0);
-  }
-  function scene3(p, local) {
-    M.band.setAttribute('stroke-dashoffset', 0);
-    M.mist.setAttribute('opacity', 1); M.led.setAttribute('opacity', 1);
-    plants(SC[1].dur + local, 1);
-    var prog = clamp((local - 1.1) / PASS), q = at(prog);
-    M.ring.setAttribute('cx', q.x + q.nx * 8); M.ring.setAttribute('cy', q.y + q.ny * 8);
-    M.ring.setAttribute('opacity', local > 1.1 && prog < .985 ? 1 : 0);
-    M.day.textContent = L('Tag ') + Math.round(60 * prog);
-    var x = 300 + 650 * prog;
-    M.bar.setAttribute('x2', x); M.mark.setAttribute('cx', x);
-  }
-
-  /* ---------- Szene 4: Schnitt durch einen Loop ---------- */
-  var s4 = $('s4'), S4 = { leaf: [], rootp: [], mist: [] };
-  (function () {
-    el('text', { x: 690, y: 70, class: 'tm' }, s4, 'Schnitt durch einen Loop');
-    S4.ledG = el('g', {}, s4);
-    el('rect', { x: 106, y: 70, width: 150, height: 480, fill: 'url(#glowR)' }, S4.ledG);
-    el('rect', { x: 444, y: 70, width: 150, height: 480, fill: 'url(#glowL)' }, S4.ledG);
-    el('rect', { x: 96, y: 70, width: 10, height: 480, rx: 3, fill: C.warn }, S4.ledG);
-    el('rect', { x: 594, y: 70, width: 10, height: 480, rx: 3, fill: C.warn }, S4.ledG);
-    S4.mistG = el('g', {}, s4);
-    var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-    for (var i = 0; i < 70; i++) S4.mist.push({ e: el('circle', { r: 2.2, fill: C.water, opacity: .55 }, S4.mistG), x: 284 + rnd() * 132, y: rnd(), v: .03 + rnd() * .04 });
-    S4.armG = el('g', {}, s4);
-    el('line', { x1: 350, y1: 50, x2: 350, y2: 540, stroke: C.water, 'stroke-width': 5, 'stroke-linecap': 'round' }, S4.armG);
-    for (var j = 0; j < 7; j++) el('line', { x1: 338, y1: 90 + j * 70, x2: 362, y2: 90 + j * 70, stroke: C.water, 'stroke-width': 4, 'stroke-linecap': 'round' }, S4.armG);
-    S4.circG = el('g', {}, s4);
-    el('rect', { x: 266, y: 584, width: 168, height: 10, fill: C.water, opacity: .55 }, S4.circG);
-    S4.pipe = el('path', { d: 'M 350 596 V 646 H 40 V 28 H 350 V 50', fill: 'none', stroke: C.water, 'stroke-width': 3, 'stroke-dasharray': '10 8' }, S4.circG);
-    el('circle', { cx: 40, cy: 335, r: 16, fill: C.bg3, stroke: C.water, 'stroke-width': 2.5 }, S4.circG);
-    el('path', { d: 'M 32 341 L 40 325 L 48 341 Z', fill: C.water }, S4.circG);
-    el('path', { d: 'M 262 568 V 596 H 438 V 568', fill: 'none', stroke: C.steel, 'stroke-width': 4 }, s4);
-    S4.rootL = el('g', {}, s4);
-    el('line', { x1: 270, y1: 40, x2: 270, y2: 566, stroke: C.steel, 'stroke-width': 7 }, s4);
-    el('line', { x1: 430, y1: 40, x2: 430, y2: 566, stroke: C.steel, 'stroke-width': 7 }, s4);
-    S4.leafL = el('g', {}, s4);
-    for (var k = 0; k < 10; k++) {
-      var lg = el('g', {}, S4.leafL), rg = el('g', {}, S4.rootL);
-      el('line', { x1: 0, y1: 0, x2: -14, y2: 0, stroke: C.acc, 'stroke-width': 3 }, lg);
-      el('ellipse', { cx: -30, cy: -9, rx: 18, ry: 8, fill: C.acc, transform: 'rotate(18 -30 -9)' }, lg);
-      el('ellipse', { cx: -28, cy: 10, rx: 16, ry: 7, fill: C.acc, transform: 'rotate(-20 -28 10)' }, lg);
-      for (var r = 0; r < 3; r++) el('path', { d: 'M 0 0 Q ' + (16 + r * 6) + ' ' + (2 + r * 4) + ' ' + (26 + r * 9) + ' ' + (20 + r * 9), fill: 'none', stroke: C.root, 'stroke-width': 2, 'stroke-linecap': 'round' }, rg);
-      S4.leaf.push(lg); S4.rootp.push(rg);
-    }
-    var items = [[C.warn, 'LED-Licht', 'vollflächig zwischen den Loops'], [C.acc, 'Blätter', 'außen am Band, zum Licht'], [C.root, 'Wurzeln', 'frei im Inneren des Loops'], [C.water, 'Sprüharm', 'vernebelt Wasser und Nährstoffe'], [C.water, 'Kreislauf', 'Rücklauf wird wiederverwendet']];
-    S4.leg = items.map(function (it, i) {
-      var g = el('g', {}, s4), y = 130 + i * 66;
-      el('circle', { cx: 700, cy: y - 7, r: 8, fill: it[0] }, g);
-      el('text', { x: 722, y: y, class: 't', 'font-weight': 600 }, g, it[1]);
-      el('text', { x: 722, y: y + 23, class: 'ts' }, g, it[2]);
-      return g;
-    });
-    S4.c1 = chip(s4, 690, 440, 290, 'über 90 % weniger Wasser', 42);
-    S4.c2 = chip(s4, 690, 492, 290, 'Keine Erde, 0 Pestizide', 42);
-    S4.c3 = chip(s4, 690, 544, 290, 'Keine Kontamination', 42);
-  })();
-  function scene4(p, local) {
-    var o = [seg(p, .06, .14), seg(p, .2, .28), seg(p, .34, .42), seg(p, .48, .56), seg(p, .62, .7)];
-    S4.ledG.setAttribute('opacity', o[0]);
-    S4.leafL.setAttribute('opacity', o[1]);
-    S4.rootL.setAttribute('opacity', o[2]);
-    S4.armG.setAttribute('opacity', o[3]); S4.mistG.setAttribute('opacity', o[3]);
-    S4.circG.setAttribute('opacity', o[4]);
-    S4.pipe.setAttribute('stroke-dashoffset', -local * 40);
-    S4.leg.forEach(function (g, i) { g.setAttribute('opacity', o[i]); });
-    S4.c1.setAttribute('opacity', seg(p, .74, .79)); S4.c2.setAttribute('opacity', seg(p, .8, .85)); S4.c3.setAttribute('opacity', seg(p, .86, .91));
-    for (var k = 0; k < 10; k++) {
-      var left = k < 5, f = fract((k % 5) / 5 + local * .03 + (left ? 0 : .1));
-      var y = left ? 566 - f * 520 : 46 + f * 520, a = Math.min(seg(f, 0, .08), 1 - seg(f, .92, 1));
-      var tr = left ? 'translate(270 ' + y + ')' : 'translate(430 ' + y + ') scale(-1 1)';
-      S4.leaf[k].setAttribute('transform', tr); S4.leaf[k].setAttribute('opacity', a);
-      S4.rootp[k].setAttribute('transform', tr); S4.rootp[k].setAttribute('opacity', a);
-    }
-    S4.mist.forEach(function (m) { m.e.setAttribute('cx', m.x); m.e.setAttribute('cy', 70 + fract(m.y + local * m.v) * 480); });
-  }
-
-  /* ---------- Szene Gravitationseffekt ---------- */
-  var sg = $('sg'), G = { tb: [] };
-  (function (sg) {
-    el('text', { x: 60, y: 62, class: 'tm' }, sg, 'Band, Seitenansicht');
-    el('line', { x1: 30, y1: 612, x2: 700, y2: 612, stroke: C.line, 'stroke-width': 2 }, sg);
-    el('rect', { x: 222, y: 190, width: 116, height: 360, rx: 50, fill: C.water, opacity: .12 }, sg);
-    el('rect', { x: 482, y: 190, width: 116, height: 360, rx: 50, fill: C.water, opacity: .12 }, sg);
-    var pth = el('path', { d: 'M 60 600 H 150 A 60 60 0 0 0 210 540 V 200 A 70 70 0 0 1 350 200 V 540 A 60 60 0 0 0 470 540 V 200 A 70 70 0 0 1 610 200 V 540 A 60 60 0 0 0 670 600 H 700', fill: 'none', stroke: C.steel, 'stroke-width': 6, 'stroke-linecap': 'round' }, sg);
-    var L = pth.getTotalLength();
-    for (var i = 0; i <= 600; i++) { var q = pth.getPointAtLength(L * i / 600); G.tb.push([q.x, q.y]); }
-    G.grav = el('g', {}, sg);
-    el('line', { x1: 0, y1: 0, x2: 0, y2: 58, stroke: C.text, 'stroke-width': 2.5 }, G.grav);
-    el('path', { d: 'M -7 56 L 0 70 L 7 56 Z', fill: C.text }, G.grav);
-    G.plant = el('g', {}, sg);
-    for (var r = 0; r < 3; r++) el('path', { d: 'M 0 0 Q ' + (-8 + r * 8) + ' 14 ' + (-14 + r * 14) + ' 30', fill: 'none', stroke: C.root, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, G.plant);
-    el('line', { x1: 0, y1: 0, x2: 0, y2: -40, stroke: C.acc, 'stroke-width': 4, 'stroke-linecap': 'round' }, G.plant);
-    el('ellipse', { cx: -15, cy: -30, rx: 16, ry: 8, fill: C.acc, transform: 'rotate(25 -15 -30)' }, G.plant);
-    el('ellipse', { cx: 15, cy: -40, rx: 16, ry: 8, fill: C.acc, transform: 'rotate(-25 15 -40)' }, G.plant);
-    el('circle', { cx: 0, cy: -48, r: 7, fill: C.acc }, G.plant);
-
-    el('text', { x: 850, y: 112, class: 'tm', 'text-anchor': 'middle' }, sg, 'Lage zur Schwerkraft');
-    el('circle', { cx: 850, cy: 230, r: 84, fill: C.bg3, stroke: C.line, 'stroke-width': 2 }, sg);
-    el('line', { x1: 850, y1: 230, x2: 850, y2: 292, stroke: C.text, 'stroke-width': 2.5 }, sg);
-    el('path', { d: 'M 843 290 L 850 304 L 857 290 Z', fill: C.text }, sg);
-    G.needle = el('g', {}, sg);
-    el('line', { x1: 0, y1: 0, x2: 0, y2: -58, stroke: C.acc, 'stroke-width': 5, 'stroke-linecap': 'round' }, G.needle);
-    el('path', { d: 'M -9 -56 L 0 -74 L 9 -56 Z', fill: C.acc }, G.needle);
-    el('circle', { cx: 850, cy: 230, r: 6, fill: C.text }, sg);
-    el('circle', { cx: 760, cy: 350, r: 7, fill: C.acc }, sg);
-    el('text', { x: 776, y: 356, class: 'ts' }, sg, 'Pflanze');
-    el('line', { x1: 860, y1: 350, x2: 884, y2: 350, stroke: C.text, 'stroke-width': 2.5 }, sg);
-    el('text', { x: 892, y: 356, class: 'ts' }, sg, 'Schwerkraft');
-    G.c1 = chip(sg, 730, 400, 250, 'Mehr Wachstum', 42);
-    G.c2 = chip(sg, 730, 452, 250, 'Höhere Nährstoffdichte', 42);
-    G.note = el('g', {}, sg);
-    el('text', { x: 730, y: 530, class: 't', style: 'fill:' + C.acc, 'font-weight': 600 }, G.note, 'Grundprinzip des Patents');
-  })(G.A = el('g', {}, sg));
-  (function () {
-    var B = G.B = el('g', {}, sg);
-    el('text', { x: 60, y: 62, class: 'tm' }, B, 'Beispiel Erbse, Wuchshöhe');
-    el('line', { x1: 40, y1: 600, x2: 700, y2: 600, stroke: C.line, 'stroke-width': 2 }, B);
-    el('rect', { x: 150, y: 180, width: 220, height: 60, fill: C.dim, opacity: .18 }, B);
-    [[1.4, '1,40 m'], [1.2, '1,20 m'], [.6, '0,60 m']].forEach(function (a) {
-      var y = 600 - a[0] * 300;
-      el('line', { x1: 130, y1: y, x2: 690, y2: y, stroke: C.line, 'stroke-width': 1.5, 'stroke-dasharray': '6 6' }, B);
-      el('text', { x: 120, y: y + 6, class: 'ts', 'text-anchor': 'end' }, B, a[1]);
-    });
-    G.tall = el('g', {}, B);
-    el('path', { d: 'M 0 0 Q 12 -100 -4 -200 Q -14 -300 4 -390', fill: 'none', stroke: '#6fae45', 'stroke-width': 4, 'stroke-linecap': 'round' }, G.tall);
-    for (var i = 1; i <= 6; i++) {
-      var y = -60 * i, sx = i % 2 ? 1 : -1;
-      el('ellipse', { cx: 18 * sx, cy: y - 4, rx: 15, ry: 6, fill: '#6fae45', transform: 'rotate(' + (-20 * sx) + ' ' + (18 * sx) + ' ' + (y - 4) + ')' }, G.tall);
-      el('ellipse', { cx: -14 * sx, cy: y + 14, rx: 12, ry: 5, fill: '#6fae45', transform: 'rotate(' + (20 * sx) + ' ' + (-14 * sx) + ' ' + (y + 14) + ')' }, G.tall);
-    }
-    el('circle', { cx: 4, cy: -392, r: 6, fill: '#6fae45' }, G.tall);
-    G.bush = el('g', {}, B);
-    [-62, -42, -22, -6, 10, 28, 46, 64].forEach(function (deg, n) {
-      var a = deg * Math.PI / 180, len = 172 - Math.abs(deg) * .9 - (n % 2) * 14, dx = Math.sin(a), dy = -Math.cos(a);
-      el('line', { x1: 0, y1: 0, x2: dx * len, y2: dy * len, stroke: C.acc, 'stroke-width': 3.5, 'stroke-linecap': 'round' }, G.bush);
-      [.42, .66, .88, 1].forEach(function (f, m) {
-        var off = (m % 2 ? 1 : -1) * (f < 1 ? 9 : 0), x = dx * len * f - dy * off, yy = dy * len * f + dx * off;
-        el('ellipse', { cx: x, cy: yy, rx: 15, ry: 8, fill: C.acc, transform: 'rotate(' + (deg + (m % 2 ? 40 : -40)) + ' ' + x + ' ' + yy + ')' }, G.bush);
-      });
-    });
-    el('text', { x: 260, y: 640, class: 't', 'font-weight': 600, 'text-anchor': 'middle' }, B, 'Freiland');
-    el('text', { x: 260, y: 664, class: 'ts', 'text-anchor': 'middle' }, B, '1,20 bis 1,40 m hoch');
-    el('text', { x: 540, y: 640, class: 't', 'font-weight': 600, 'text-anchor': 'middle', style: 'fill:' + C.acc }, B, 'OrbiFarm');
-    el('text', { x: 540, y: 664, class: 'ts', 'text-anchor': 'middle' }, B, 'maximal 60 cm, buschig');
-    G.bc = ['Mehr Biomasse', 'Höhere Nährstoffdichte', 'Weniger Platzbedarf', 'Mehr Pflanzen je Fläche'].map(function (s, i) { return chip(B, 730, 200 + i * 54, 250, s, 42); });
-  })();
-  function sceneG(p, local) {
-    G.A.setAttribute('opacity', 1 - seg(p, .46, .49));
-    G.B.setAttribute('opacity', seg(p, .5, .53));
-    G.tall.setAttribute('transform', 'translate(260 600) scale(1 ' + Math.max(.02, ease(seg(p, .54, .68))) + ')');
-    G.bush.setAttribute('transform', 'translate(540 600) scale(' + Math.max(.02, ease(seg(p, .6, .74))) + ')');
-    G.bc.forEach(function (c, i) { c.setAttribute('opacity', seg(p, .76 + i * .05, .8 + i * .05)); });
-    var q = at(.04 + local / 13, G.tb), ang = Math.atan2(q.nx, -q.ny) * 180 / Math.PI;
-    G.plant.setAttribute('transform', 'translate(' + q.x + ' ' + q.y + ') rotate(' + ang + ')');
-    G.grav.setAttribute('transform', 'translate(' + q.x + ' ' + q.y + ')');
-    G.needle.setAttribute('transform', 'translate(850 230) rotate(' + ang + ')');
-    G.c1.setAttribute('opacity', seg(p, .2, .24)); G.c2.setAttribute('opacity', seg(p, .28, .32));
-    G.note.setAttribute('opacity', seg(p, .08, .12));
-  }
-
-  /* ---------- Szene 5: Rezept ---------- */
-  var s5 = $('s5'), S5 = { dots: [], tabs: [], bars: [] };
-  var CROPS = [['Erbse', '#00c853', [.7, .5, .45, .6]], ['Kamille', '#f2e27a', [.85, .4, .6, .4]], ['Matcha', '#6fae45', [.45, .65, .7, .5]], ['Tomate', '#ff6b5e', [.95, .8, .75, .85]]];
-  (function () {
-    el('text', { x: 36, y: 196, class: 'tm' }, s5, 'Maschine unverändert');
-    var g = el('g', { transform: 'translate(20 150) scale(.54)' }, s5);
-    el('path', { d: bandD, fill: 'none', stroke: C.steel, 'stroke-width': 7, 'stroke-linecap': 'round' }, g);
-    for (var k = 0; k < 34; k++) S5.dots.push(el('circle', { class: 'dot', fill: C.acc }, g));
-    CROPS.forEach(function (c, i) { S5.tabs.push(el('text', { x: 600 + [0, 70, 190, 280][i], y: 118, class: 't' }, s5, c[0])); });
-    el('rect', { x: 600, y: 150, width: 364, height: 400, rx: 12, fill: C.bg3, stroke: C.line }, s5);
-    el('text', { x: 628, y: 196, class: 'tm' }, s5, 'Rezept');
-    S5.name = el('text', { x: 628, y: 244, 'font-size': 34, 'font-weight': 700 }, s5, 'Erbse');
-    ['Licht', 'Nährstoffe', 'Klima', 'CO2'].forEach(function (n, j) {
-      var y = 296 + j * 58;
-      el('text', { x: 628, y: y, class: 'ts' }, s5, n);
-      el('rect', { x: 628, y: y + 12, width: 308, height: 10, rx: 5, fill: C.line }, s5);
-      S5.bars.push(el('rect', { x: 628, y: y + 12, width: 10, height: 10, rx: 5, fill: C.acc }, s5));
-    });
-    el('text', { x: 628, y: 532, class: 'ts', 'font-size': 14 }, s5, 'Balken schematisch');
-    S5.chip = chip(s5, 36, 590, 420, '57 Kulturen parametriert, je 29 Werte');
-  })();
-  function scene5(p, local) {
-    var f = Math.min(3.999, p * 4), ci = Math.floor(f), k = ease(seg((f - ci) * SC[5].dur / 4, 0, .7));
-    var cur = CROPS[ci], prev = CROPS[Math.max(0, ci - 1)];
-    S5.name.textContent = L(cur[0]);
-    S5.tabs.forEach(function (t, i) { t.setAttribute('fill', i === ci ? C.acc : C.dim); t.setAttribute('font-weight', i === ci ? 700 : 400); });
-    S5.bars.forEach(function (b, j) { b.setAttribute('width', 308 * lerp(prev[2][j], cur[2][j], k)); b.setAttribute('fill', cur[1]); });
-    S5.dots.forEach(function (d, i) {
-      var s = fract(i / S5.dots.length + local / 16), q = at(s);
-      d.setAttribute('cx', q.x + q.nx * 12); d.setAttribute('cy', q.y + q.ny * 12);
-      d.setAttribute('r', 5 + 9 * s); d.style.fill = cur[1];
-    });
-    S5.chip.setAttribute('opacity', seg(p, .55, .62));
-  }
-
-  /* ---------- Szene 6: Standardmodul ---------- */
-  var s6 = $('s6'), S6 = { tiles: [] };
-  (function () {
-    el('text', { x: 90, y: 62, class: 'tm' }, s6, 'Standardmodul, Seitenansicht');
-    el('text', { x: 960, y: 62, class: 'ts', 'text-anchor': 'end' }, s6, 'Bandbreite 5,80 m');
-    el('line', { x1: 90, y1: 118, x2: 960, y2: 118, stroke: C.dim, 'stroke-width': 1.5 }, s6);
-    el('line', { x1: 90, y1: 110, x2: 90, y2: 126, stroke: C.dim, 'stroke-width': 1.5 }, s6);
-    el('line', { x1: 960, y1: 110, x2: 960, y2: 126, stroke: C.dim, 'stroke-width': 1.5 }, s6);
-    el('text', { x: 525, y: 104, class: 't', 'text-anchor': 'middle' }, s6, '30 Loops');
-    el('line', { x1: 70, y1: 154, x2: 70, y2: 270, stroke: C.dim, 'stroke-width': 1.5 }, s6);
-    el('line', { x1: 62, y1: 154, x2: 78, y2: 154, stroke: C.dim, 'stroke-width': 1.5 }, s6);
-    el('line', { x1: 62, y1: 270, x2: 78, y2: 270, stroke: C.dim, 'stroke-width': 1.5 }, s6);
-    el('text', { x: 56, y: 219, class: 't', 'text-anchor': 'end' }, s6, '12 m');
-    el('rect', { x: 84, y: 140, width: 882, height: 130, fill: 'none', stroke: C.line, 'stroke-width': 1.5, 'stroke-dasharray': '6 6' }, s6);
-    el('line', { x1: 40, y1: 270, x2: 995, y2: 270, stroke: C.line, 'stroke-width': 2 }, s6);
-    var d = 'M 97 262';
-    for (var i = 0; i < 30; i++) {
-      var u = 90 + i * 29 + 7;
-      d += ' V 162 A 7.5 7.5 0 0 1 ' + (u + 15) + ' 162 V 262';
-      if (i < 29) d += ' A 7 7 0 0 0 ' + (u + 29) + ' 262';
-    }
-    S6.band = el('path', { d: d, fill: 'none', stroke: C.acc, 'stroke-width': 2.2, pathLength: 1, 'stroke-dasharray': 1 }, s6);
-    el('circle', { cx: 982, cy: 255, r: 3, fill: C.text }, s6);
-    el('line', { x1: 982, y1: 258, x2: 982, y2: 270, stroke: C.text, 'stroke-width': 2.5, 'stroke-linecap': 'round' }, s6);
-
-    el('rect', { x: 130, y: 400, width: 64, height: 64, rx: 4, fill: C.bg3, stroke: C.mute, 'stroke-width': 2 }, s6);
-    el('text', { x: 162, y: 492, class: 'ts', 'text-anchor': 'middle' }, s6, 'Grundfläche');
-    el('text', { x: 162, y: 522, 'font-size': 24, class: 'tv', 'text-anchor': 'middle', style: 'fill:' + C.text }, s6, '524 m²');
-    el('line', { x1: 222, y1: 432, x2: 292, y2: 432, stroke: C.dim, 'stroke-width': 2 }, s6);
-    el('path', { d: 'M 292 425 L 304 432 L 292 439 Z', fill: C.dim }, s6);
-    for (var j = 0; j < 9; j++) S6.tiles.push(el('rect', { x: 330 + j * 70, y: 400, width: j < 8 ? 64 : 25, height: 64, rx: 4, fill: 'rgba(0,200,83,.22)', stroke: C.acc, 'stroke-width': 2 }, s6));
-    el('text', { x: 330, y: 492, class: 'ts' }, s6, 'Anbaufläche');
-    S6.num = el('text', { x: 330, y: 540, class: 'tv', 'font-size': 42 }, s6, '0 m²');
-    S6.x8 = el('text', { x: 915, y: 540, 'font-size': 42, 'font-weight': 700, 'text-anchor': 'end' }, s6, 'rund 8x');
-  })();
-  function scene6(p) {
-    S6.band.setAttribute('stroke-dashoffset', 1 - ease(seg(p, .02, .32)));
-    var k = ease(seg(p, .36, .78));
-    S6.tiles.forEach(function (t, j) { t.setAttribute('opacity', seg(k * 8.39, j, j + .6)); });
-    S6.num.textContent = Math.round(4394 * k).toLocaleString(LANG === 'en' ? 'en-US' : 'de-DE') + ' m²';
-    S6.x8.setAttribute('opacity', seg(p, .8, .88));
-  }
-
-  /* ---------- Szene 7: Ergebnis ---------- */
-  var s7 = $('s7'), S7 = [];
-  (function () {
-    function row(y, title, la, wa, va, lb, wb, vb, extra) {
-      el('text', { x: 50, y: y, class: 't', 'font-weight': 600 }, s7, title);
-      el('text', { x: 50, y: y + 46, class: 'ts' }, s7, la);
-      el('text', { x: 50, y: y + 84, class: 'ts', style: 'fill:' + C.text }, s7, lb);
-      var a = el('rect', { x: 200, y: y + 30, width: 0, height: 22, rx: 4, fill: C.dim }, s7);
-      var x = extra ? el('rect', { x: 200, y: y + 30, width: 0, height: 22, rx: 4, fill: C.dim, opacity: .45 }, s7) : null;
-      var b = el('rect', { x: 200, y: y + 68, width: 0, height: 22, rx: 4, fill: C.acc }, s7);
-      var ta = el('text', { y: y + 47, class: 'ts' }, s7, va);
-      var tb = el('text', { y: y + 86, class: 'tv', 'font-size': 20 }, s7, vb);
-      S7.push({ a: a, b: b, x: x, wa: wa, wb: wb, we: extra || 0, ta: ta, tb: tb });
-    }
-    row(70, 'Erbsenernten pro Jahr', 'Feld', 95, '1', 'OrbiFarm', 570, '6');
-    row(230, 'Wasserbedarf', 'Freiland', 570, '100 %', 'OrbiFarm', 57, 'unter 10 %');
-    row(390, 'Personalanteil an den Betriebskosten', 'Regalfarm', 274, '24 bis 44 %', 'OrbiFarm', 46, 'rund 4 %', 502);
-    S7.c1 = chip(s7, 50, 560, 190, '0 Pestizide');
-    S7.c2 = chip(s7, 260, 560, 280, 'Kein Ackerland nötig');
-    S7.c3 = chip(s7, 560, 560, 390, 'Keine Erde, keine Kontamination');
-    S7.c4 = chip(s7, 50, 614, 400, 'Gravitation: buschiger Wuchs, mehr Biomasse');
-    S7.end = el('text', { x: 950, y: 640, 'font-size': 30, 'font-weight': 700, 'text-anchor': 'end' }, s7, "Let's grow, everywhere.");
-    S7.url = el('text', { x: 950, y: 672, class: 'tv', 'font-size': 18, 'text-anchor': 'end' }, s7, 'orbi.farm');
-  })();
-  function scene7(p) {
-    S7.forEach(function (r, i) {
-      var ka = ease(seg(p, .04 + i * .2, .16 + i * .2)), kb = ease(seg(p, .14 + i * .2, .28 + i * .2));
-      var wa = r.wa * ka, wb = r.wb * kb, we = r.we ? r.we * ka : wa;
-      r.a.setAttribute('width', wa); r.b.setAttribute('width', wb);
-      if (r.x) r.x.setAttribute('width', we);
-      r.ta.setAttribute('x', 212 + Math.max(wa, we)); r.ta.setAttribute('opacity', ka);
-      r.tb.setAttribute('x', 212 + wb); r.tb.setAttribute('opacity', kb);
-    });
-    S7.c1.setAttribute('opacity', seg(p, .66, .72)); S7.c2.setAttribute('opacity', seg(p, .7, .75));
-    S7.c3.setAttribute('opacity', seg(p, .74, .79)); S7.c4.setAttribute('opacity', seg(p, .78, .83));
-    S7.end.setAttribute('opacity', seg(p, .82, .9)); S7.url.setAttribute('opacity', seg(p, .86, .94));
-  }
-
-  /* ---------- Ablauf ---------- */
-  var groups = [s1, null, null, sg, s4, s5, s6, s7], fns = [scene1, scene2, scene3, sceneG, scene4, scene5, scene6, scene7];
-  var cap = $('cap'), curIdx = -1, t = 0, playing = false, last = 0;
-  var playBtn = $('play'), seek = $('seek'), timeEl = $('time'), chBtns = [];
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  seek.max = T;
-  function show(g, op) { g.style.display = op <= 0 ? 'none' : ''; g.setAttribute('opacity', op); }
-  function fmt(s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
-
-  function render() {
-    var idx = SC.length - 1;
-    for (var i = 0; i < SC.length; i++) if (t < start[i] + SC[i].dur) { idx = i; break; }
-    var local = Math.min(t - start[idx], SC[idx].dur), p = local / SC[idx].dur;
-    var fin = idx === 0 ? 1 : seg(local, 0, .5), fout = idx === SC.length - 1 ? 1 : 1 - seg(local, SC[idx].dur - .4, SC[idx].dur);
-    for (var j = 0; j < groups.length; j++) if (groups[j]) show(groups[j], j === idx ? Math.min(fin, fout) : 0);
-    show(mach, idx === 1 ? fin : idx === 2 ? fout : 0);
-    show(s2o, idx === 1 ? fout : 0);
-    show(s3o, idx === 2 ? Math.min(fin, fout) : 0);
-    fns[idx](p, local);
-    if (idx !== curIdx) {
-      curIdx = idx;
-      var sc = LANG === 'en' ? SC_EN[idx] : SC[idx];
-      $('cap-eyebrow').textContent = sc.eyebrow;
-      $('cap-title').textContent = sc.title;
-      $('cap-body').textContent = sc.body;
-      cap.classList.toggle('old', idx === 0);
-      cap.classList.remove('swap'); void cap.offsetWidth; cap.classList.add('swap');
-      chBtns.forEach(function (b, k) { b.setAttribute('aria-current', k === idx ? 'true' : 'false'); });
-    }
-    seek.value = t;
-    timeEl.textContent = fmt(t) + ' / ' + fmt(T);
-    playBtn.textContent = L(playing ? 'Pause' : (t >= T ? 'Noch einmal' : 'Abspielen'));
-  }
-  function tick(now) {
-    if (!playing) return;
-    t += Math.min(.1, (now - last) / 1000); last = now;
-    if (t >= T) { t = T; playing = false; }
-    render();
-    if (playing) requestAnimationFrame(tick);
-  }
-  function play() { if (t >= T) t = 0; playing = true; last = performance.now(); requestAnimationFrame(tick); render(); }
-  function pause() { playing = false; render(); }
-  function jump(i) { t = reduce ? start[i] + SC[i].dur - .6 : start[i]; if (reduce) playing = false; render(); }
-
-  SC.forEach(function (s, i) {
-    var b = document.createElement('button');
-    b.type = 'button'; b.id = 'ch' + i; b.textContent = (i + 1) + '  ' + s.nav;
-    b.addEventListener('click', function () { jump(i); });
-    $('chapters').appendChild(b); chBtns.push(b);
-  });
-  playBtn.addEventListener('click', function () { playing ? pause() : play(); });
-  $('restart').addEventListener('click', function () { t = 0; play(); });
-  seek.addEventListener('input', function () { t = parseFloat(seek.value); render(); });
-  document.addEventListener('keydown', function (e) {
-    var tag = e.target.tagName;
-    if (tag === 'BUTTON' || tag === 'INPUT') return;
-    if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); }
-    if (e.key === 'ArrowRight') jump(Math.min(SC.length - 1, curIdx + 1));
-    if (e.key === 'ArrowLeft') jump(Math.max(0, curIdx - 1));
-  });
-  function setLang(l) {
-    LANG = l;
-    REG.forEach(function (r) { r[0].textContent = L(r[1]); });
-    chBtns.forEach(function (b, i) { b.textContent = (i + 1) + '  ' + (l === 'en' ? SC_EN[i] : SC[i]).nav; });
-    $('kicker').textContent = L('Die Technologie in gut 100 Sekunden');
-    $('foot').textContent = L(FOOT);
-    $('restart').textContent = L('Von vorn');
-    seek.setAttribute('aria-label', L('Position im Film'));
-    $('chapters').setAttribute('aria-label', L('Kapitel'));
-    $('svg').setAttribute('aria-label', L('Animierte Darstellung der OrbiFarm-Technologie'));
-    $('lang-de').setAttribute('aria-pressed', l === 'de'); $('lang-en').setAttribute('aria-pressed', l === 'en');
-    document.documentElement.lang = l;
-    try { history.replaceState(null, '', '#' + l); } catch (e) {}
-    curIdx = -1; render();
-  }
-  $('lang-de').addEventListener('click', function () { setLang('de'); });
-  $('lang-en').addEventListener('click', function () { setLang('en'); });
-  window.addEventListener('hashchange', function () { var h = location.hash.replace('#', ''); if ((h === 'de' || h === 'en') && h !== LANG) setLang(h); });
-  window.__film = { seek: function (x) { t = x; render(); }, pause: pause, lang: setLang };
-
-  if (EMBED && window.parent !== window) {
-    var wrapEl = document.querySelector('.wrap');
-    var tell = function () { try { window.parent.postMessage({ type: 'orbifilm-height', h: Math.ceil(wrapEl.getBoundingClientRect().height) + 4 }, '*'); } catch (e) {} };
-    if (window.ResizeObserver) new ResizeObserver(tell).observe(wrapEl);
-    window.addEventListener('load', tell);
-    window.addEventListener('message', function (e) {
-      if (e.source === window.parent && e.data && e.data.type === 'orbifilm-lang' && (e.data.lang === 'de' || e.data.lang === 'en')) setLang(e.data.lang);
-    });
-  }
-
-  setLang(LANG);
-  if (!reduce) play();
+    arm.setAttribute('x2', dir * mix(9, 36, reach)); arm.setAttribute('y2', mix(-30, -46, reach));
+    op(climate, .22 * seg(p, .5, .6));
+    op(room, seg(p, .7, .76));
+    [.12, .3, .52, .7].forEach((a, i) => op(f[i], seg(p, a, a + .06)));
+  } };
 })();
+
+// ---------------------------------------------------------------------------
+// Chapter 4: gravity (drawing)
+// ---------------------------------------------------------------------------
+const gravity = (() => {
+  const el = scene();
+  // A: one plant on its way over a loop
+  const A = h('div', '', el), a = art(A, '-140 -10 1000 700', '70 20 580 580');
+  s('line', { x1: -300, y1: 540, x2: 1100, y2: 540, stroke: C.line, 'stroke-width': 2 }, a);
+  const D = 'M-300 520 H150 A60 60 0 0 0 210 460 V240 A150 150 0 0 1 510 240 V460 A60 60 0 0 0 570 520 H1100';
+  s('path', { d: 'M226 500 V240 A134 134 0 0 1 494 240 V500 Z', fill: C.water, opacity: .1 }, a);
+  s('path', { d: D, fill: 'none', stroke: '#b9c6bd', 'stroke-width': 9 }, a);
+  s('path', { d: D, fill: 'none', stroke: '#5d6b62', 'stroke-width': 9, 'stroke-dasharray': '2 20' }, a);
+  const path = s('path', { d: 'M60 520 H150 A60 60 0 0 0 210 460 V240 A150 150 0 0 1 510 240 V460 A60 60 0 0 0 570 520 H650', fill: 'none' }, a);
+  const len = path.getTotalLength();
+  const roots = [-1, 0, 1].map(() => s('path', { fill: 'none', stroke: C.root, 'stroke-width': 3, 'stroke-linecap': 'round' }, a));
+  const stem = s('path', { fill: 'none', stroke: C.stem, 'stroke-width': 7, 'stroke-linecap': 'round' }, a);
+  const leaves = Array.from({ length: 9 }, (_, i) => s('path', { d: LEAF, fill: i % 2 ? C.leaf : C.leaf2 }, a));
+  s('circle', { cx: 360, cy: 270, r: 82, fill: '#0c1410', stroke: C.line, 'stroke-width': 2 }, a);
+  s('path', { d: 'M360 270 V318 M351 316 L360 332 L369 316 Z', stroke: '#fff', 'stroke-width': 3, fill: '#fff' }, a);
+  const needle = s('path', { d: 'M0 0 V-52 M-10 -50 L0 -70 L10 -50 Z', stroke: '#00c853', 'stroke-width': 5, fill: '#00c853' }, a);
+  s('circle', { cx: 360, cy: 270, r: 6, fill: '#fff' }, a);
+  s('text', { x: 360, y: 388, 'text-anchor': 'middle', style: 'fill:#00c853' }, a, ['Pflanze', 'Plant']);
+  s('text', { x: 360, y: 416, 'text-anchor': 'middle' }, a, ['Schwerkraft', 'Gravity']);
+  const fa = facts(A, [['Mehr Wachstum', 'More growth'], ['Höhere Nährstoffdichte', 'Higher nutrient density']]);
+
+  // B: the same pea in the field and in the OrbiFarm, to scale (300 units = 1 m)
+  const B = h('div', '', el), b = art(B, '-120 10 1000 700', '0 10 740 740');
+  s('line', { x1: -300, y1: 520, x2: 1100, y2: 520, stroke: C.line, 'stroke-width': 2 }, b);
+  for (const [m, t] of [[1.4, ['1,40 m', '1.40 m']], [1.2, ['1,20 m', '1.20 m']], [.6, ['0,60 m', '0.60 m']]]) {
+    const y = 520 - m * 300;
+    s('line', { x1: 150, y1: y, x2: 690, y2: y, stroke: C.line, 'stroke-width': 1.5, 'stroke-dasharray': '6 6' }, b);
+    s('text', { x: 140, y: y + 7, class: 'm', 'text-anchor': 'end' }, b, t);
+  }
+  const tall = s('g', {}, b), bush = s('g', {}, b);
+  const vine = s('path', { d: 'M0 0 C18 -90 -16 -190 4 -290 S6 -370 0 -392', fill: 'none', stroke: C.field, 'stroke-width': 5, 'stroke-linecap': 'round' }, tall);
+  for (let i = 1; i <= 9; i++) {
+    const { x, y } = vine.getPointAtLength(i * 41), d = i % 2 ? 0 : 180, z = 1.35 - i * .06;
+    leaf(tall, x, y, d - 28, z, C.field); leaf(tall, x, y, d + 14, z * .85, C.field2);
+    if (i > 4) s('path', { d: `M${x} ${y} q${d ? -26 : 26} -16 ${d ? -34 : 34} -2 q-2 10 -10 5`, fill: 'none', stroke: C.field, 'stroke-width': 1.6 }, tall);
+    if (i === 5 || i === 7) leaf(tall, x, y + 6, d ? 60 : 120, 1.1, '#9cc46a');
+  }
+  leaf(tall, 0, -388, -120, .75, C.field); leaf(tall, 0, -388, -62, .7, C.field2);
+  [-68, -50, -33, -17, 0, 16, 32, 50, 67].forEach((deg, n) => {
+    const r = deg * Math.PI / 180, l = 168 - Math.abs(deg) * .75 - (n % 2) * 16;
+    s('path', { d: `M0 0 Q${Math.sin(r) * l * .3} ${-l * .55} ${Math.sin(r) * l} ${-Math.cos(r) * l}`, fill: 'none', stroke: C.stem, 'stroke-width': 4, 'stroke-linecap': 'round' }, bush);
+    for (let k = 1; k <= 5; k++) {
+      const u = .3 + k * .14, q = (v) => 2 * (1 - u) * u * v;
+      const x = q(Math.sin(r) * l * .3) + u * u * Math.sin(r) * l, y = q(-l * .55) - u * u * Math.cos(r) * l;
+      leaf(bush, x, y, deg - 90 + (k % 2 ? 48 : -48), 1.02 - k * .04, k % 2 ? C.leaf : C.leaf2);
+    }
+  });
+  for (const [x, p1, p2] of [[270, ['Freiland', 'Open field'], ['1,20 bis 1,40 m', '1.20 to 1.40 m']], [545, 'OrbiFarm', ['maximal 60 cm', '60 cm at most']]]) {
+    s('text', { x, y: 550, 'text-anchor': 'middle', style: x > 500 ? 'fill:#00c853' : '' }, b, p1);
+    s('text', { x, y: 577, class: 'm', 'text-anchor': 'middle' }, b, p2);
+  }
+  h('div', 'note', B, ['Beispiel Erbse, Wuchshöhe', 'Example: pea, plant height']).style.position = 'relative';
+  const fb = facts(B, [['Mehr Biomasse', 'More biomass'], ['Mehr Pflanzen je Fläche', 'More plants per area']]);
+
+  return { el, update(p, t) {
+    op(A, 1 - seg(p, .49, .53)); op(B, seg(p, .53, .57));
+    const at = path.getPointAtLength(len * mix(.05, .97, seg(t, 0, 8.8))), nx0 = path.getPointAtLength(Math.min(len, len * mix(.05, .97, seg(t, 0, 8.8)) + 1));
+    let tx = nx0.x - at.x, ty = nx0.y - at.y; const n = Math.hypot(tx, ty) || 1; tx /= n; ty /= n;
+    const nx = ty, ny = -tx;                       // plant side of the belt
+    // the stem leaves the belt at a right angle and then turns upwards
+    const P = [[at.x, at.y], [at.x + nx * 48, at.y + ny * 48], [at.x + nx * 74, at.y + ny * 74 - 44]];
+    const pt = (u) => [0, 1].map((i) => (1 - u) * (1 - u) * P[0][i] + 2 * (1 - u) * u * P[1][i] + u * u * P[2][i]);
+    stem.setAttribute('d', `M${P[0]} Q${P[1]} ${P[2]}`);
+    leaves.forEach((l, i) => {
+      const u = i === 8 ? 1 : .34 + Math.floor(i / 2) * .21, q = pt(u), q2 = pt(u - .02);
+      const dir = Math.atan2(q[1] - q2[1], q[0] - q2[0]) * 180 / Math.PI;
+      l.setAttribute('transform', `translate(${q}) rotate(${dir + (i === 8 ? 0 : i % 2 ? 58 : -58)}) scale(${1.25 - u * .3})`);
+    });
+    roots.forEach((r, i) => {
+      const k = i - 1, x1 = at.x - nx * 16 + tx * k * 9, y1 = at.y - ny * 16 + ty * k * 9;
+      r.setAttribute('d', `M${at.x} ${at.y} Q${x1} ${y1} ${x1 - nx * 12 + k * 9} ${y1 - ny * 12 + 26}`);
+    });
+    needle.setAttribute('transform', `translate(360 270) rotate(${Math.atan2(nx, -ny) * 180 / Math.PI})`);
+    op(fa[0], seg(p, .22, .26)); op(fa[1], seg(p, .3, .34));
+    tall.setAttribute('transform', `translate(270 520) scale(${ease(seg(p, .56, .72)) + .001})`);
+    bush.setAttribute('transform', `translate(545 520) scale(${ease(seg(p, .6, .76)) + .001})`);
+    op(fb[0], seg(p, .78, .82)); op(fb[1], seg(p, .84, .88));
+  } };
+})();
+
+// ---------------------------------------------------------------------------
+// Chapter 7: standard module, chapter 8: result
+// ---------------------------------------------------------------------------
+const moduleScene = (() => {
+  const el = scene('module');
+  const dims = h('div', 'dims', el);
+  for (const [v, t] of [['30', ['Loops je Modul', 'loops per module']], [['12 m', '12 m'], ['Höhe', 'height']], [['5,80 m', '5.80 m'], ['Bandbreite', 'belt width']]]) {
+    const d = h('div', '', dims); h('b', '', d, v); h('span', '', d, t);
+  }
+  const g = s('svg', { viewBox: '0 0 900 150', 'aria-hidden': 'true' }, el);
+  let d = 'M4 136', led = '';
+  for (let i = 0; i < 30; i++) {
+    const x = 8 + i * 29;
+    d += ` ${i ? '' : 'H8 '}V18 a7.5 7.5 0 0 1 15 0 V130`;
+    if (i < 29) { d += ' a7 7 0 0 0 14 0'; led += `M${x + 22} 22 V124 `; }
+  }
+  s('path', { d: led, stroke: '#ffc9f1', 'stroke-width': 1.6, opacity: .75 }, g);
+  const band = s('path', { d, fill: 'none', stroke: '#00c853', 'stroke-width': 3, pathLength: 1, 'stroke-dasharray': 1 }, g);
+  s('path', { d: 'M0 142 H900', stroke: C.line, 'stroke-width': 2 }, g);
+  s('path', { d: 'M889 141 V130', stroke: '#fff', 'stroke-width': 5, 'stroke-linecap': 'round' }, g);   // person, 1.80 m
+  s('circle', { cx: 889, cy: 122.5, r: 3, fill: '#fff' }, g);
+  const area = h('div', 'area', el), tiles = h('div', 'tiles', area);
+  const t = Array.from({ length: 10 }, () => h('i', '', tiles));
+  const a1 = h('div', '', area), a2 = h('div', '', area);
+  h('div', '', a1, ['Grundfläche', 'Footprint']); h('b', '', a1, '524 m²');
+  h('div', '', a2, ['Anbaufläche', 'Growing area']);
+  const big = h('div', 'big', a2), num = h('div', '', big), x8 = h('span', '', big, ['rund 8x', 'about 8x']);
+  return { el, update(p) {
+    band.setAttribute('stroke-dashoffset', 1 - ease(seg(p, .02, .36)));
+    [...dims.children].forEach((e, i) => op(e, seg(p, .06 + i * .1, .12 + i * .1)));
+    const k = ease(seg(p, .4, .76)); op(area, seg(p, .34, .4));
+    t.forEach((e, i) => { if (i) op(e, seg(k * 8.39, i - 1, i - .5)); });
+    num.textContent = Math.round(4394 * k).toLocaleString(lang === 'en' ? 'en-US' : 'de-DE') + ' m²';
+    op(x8, seg(p, .78, .84));
+  } };
+})();
+
+const result = (() => {
+  const el = scene('result');
+  const rows = [
+    [['Erbsenernten pro Jahr', 'Pea harvests per year'], ['Freiland', 'Open field'], 1 / 6, '1', 1, '6'],
+    [['Wasserbedarf', 'Water demand'], ['Freiland', 'Open field'], 1, ['100 %', '100%'], .1, ['unter 10 %', 'under 10%']],
+    [['Personalanteil an den Betriebskosten', 'Labour share of operating costs'], ['Regalfarm', 'Rack farm'], 1, ['24 bis 44 %', '24 to 44%'], 4 / 44, ['rund 4 %', 'about 4%']],
+  ].map(([title, la, wa, va, wb, vb], i) => {
+    const c = h('div', 'cmp', el); h('h3', '', c, title);
+    return [[la, wa, va], ['OrbiFarm', wb, vb]].map(([l, w, v], j) => {
+      const r = h('div', '', c); h('span', '', r, l);
+      const f = h('div', 'v', r), bar = h('i', '', f), val = h('b', '', f, v);
+      if (i === 2 && !j) bar.style.background = 'linear-gradient(90deg, var(--dim) 54.5%, #3d5145 54.5%)';   // 24 of 44
+      return { bar, val, w };
+    });
+  });
+  const pills = h('div', 'pills', el);
+  for (const p of [['0 Pestizide', '0 pesticides'], ['Kein Ackerland nötig', 'No farmland needed'], ['Keine Belastung aus dem Boden', 'No contaminants from soil']]) h('span', '', pills, p);
+  const claim = h('div', 'claim', el); h('span', '', claim, "Let's grow, everywhere."); h('small', '', claim, 'orbi.farm');
+  return { el, update(p) {
+    rows.forEach((r, i) => r.forEach((b, j) => {
+      const k = ease(seg(p, .03 + i * .18 + j * .08, .15 + i * .18 + j * .08));
+      b.bar.style.width = `calc((100% - 7.8em) * ${b.w * k})`; op(b.val, k);
+    }));
+    [...pills.children].forEach((e, i) => op(e, seg(p, .64 + i * .05, .69 + i * .05)));
+    op(claim, seg(p, .82, .9));
+  } };
+})();
+
+// ---------------------------------------------------------------------------
+// Chapters 2, 3, 5 and 6: camera moves through the 3D model
+// ---------------------------------------------------------------------------
+const PEA = { young: 0x9cc63a, mature: 0x3f8a2c };
+const CROPS = [
+  { name: ['Erbse', 'Pea'], bars: [.7, .5, .45, .6], ...PEA },
+  { name: ['Kamille', 'Chamomile'], bars: [.85, .4, .6, .4], young: 0xa9c95a, mature: 0x5f9a3c, extra: 'flower' },
+  { name: ['Matcha', 'Matcha'], bars: [.45, .65, .7, .5], young: 0x8fce3a, mature: 0x1f6a2a },
+  { name: ['Tomate', 'Tomato'], bars: [.95, .8, .75, .85], young: 0x8fb84a, mature: 0x2f7434, extra: 'fruit' },
+];
+// Camera keys: [progress, position, target]
+const shot = (keys) => (p) => {
+  let i = 0;
+  while (i < keys.length - 2 && p > keys[i + 1][0]) i++;
+  const [a, b] = [keys[i], keys[i + 1]], k = ease(seg(p, a[0], b[0]));
+  const m = (n) => a[n].map((v, j) => mix(v, b[n][j], k));
+  return { pos: m(1), target: m(2) };
+};
+
+const belt = (() => {
+  const el = scene();
+  const note = h('div', 'note foot3d', el, ['Schema mit 6 Loops. Ein Standardmodul hat 30.', 'Diagram with 6 loops. A standard module has 30.']);
+  const cam = shot([[0, [1.7, 1.75, 2.1], [.95, 1.55, 0]], [.22, [1.5, 1.6, 2.5], [.9, 1.4, 0]], [.62, [4.3, 2.0, 8.6], [.85, 1.05, 0]], [1, [3.1, 2.1, 9.0], [.8, 1.05, 0]]]);
+  return { el, gl: (p) => ({ ...cam(p), hfov: 53, labels: p > .62 ? ['belt', 'led', 'seed', 'harvest'] : [] }),
+    update(p) { op(note, seg(p, .62, .7)); } };
+})();
+
+const journey = (() => {
+  const el = scene(), box = h('div', 'days', el);
+  const day = h('div', 'day', box), track = h('div', 'track', box), fill = h('i', '', track);
+  h('div', 'note', box, ['Beispiel Erbse', 'Example: pea']);
+  const st = h('div', 'stages', box);
+  for (const t of [['Aussaat', 'Seeding'], ['Keimling', 'Seedling'], ['Wachstum', 'Growth'], ['Hülsen', 'Pods'], ['Ernte', 'Harvest']]) h('span', '', st, t);
+  const cam = shot([[0, [-4.5, 1.25, 2.7], [-3.1, .35, 0]], [.1, [-4.4, 1.25, 2.7], [-3.0, .4, 0]], [.8, [4.9, 1.5, 3.5], [3.85, .45, 0]], [1, [5.6, 1.45, 3.6], [4.0, .4, 0]]]);
+  return { el, gl: (p) => ({ ...cam(p), hfov: 50, labels: p < .16 ? ['seed'] : p > .8 ? ['harvest'] : [] }),
+    update(p) {
+      // The position along the belt is the age of the plant
+      const k = ease(seg(p, .1, .8));
+      day.textContent = L(['Tag ', 'Day ']) + Math.round(60 * k);
+      fill.style.transform = `scaleX(${k})`;
+    } };
+})();
+
+const inside = (() => {
+  const el = scene();
+  const cam = shot([[0, [2.6, 1.75, 2.7], [1.65, 1.5, 0]], [.3, [2.05, 1.62, 1.9], [1.56, 1.5, 0]], [.72, [1.8, 1.5, 1.85], [1.55, 1.42, 0]], [.9, [2.4, .75, 3.3], [1.5, .3, 0]], [1, [2.45, .75, 3.3], [1.5, .3, 0]]]);
+  return { el, update() {}, gl: (p) => ({ ...cam(p), hfov: 46, spray: .35 + .65 * seg(p, .3, .4),
+    labels: p > .84 ? ['tank2'] : p > .72 ? [] : [p > .1 && 'led2', p > .22 && 'leaf', p > .34 && 'root', p > .46 && 'arm'].filter(Boolean) }) };
+})();
+
+const recipe = (() => {
+  const el = scene(), tabs = h('div', 'crops', el), chips = CROPS.map((c) => h('span', '', tabs, c.name));
+  const box = h('div', 'recipe', el);
+  h('div', 'note', box, ['Rezept', 'Recipe']).style.margin = 0;
+  const name = h('b', '', box), bars = h('div', 'bars', box);
+  const b = [['Licht', 'Light'], ['Nährstoffe', 'Nutrients'], ['Klima', 'Climate'], 'CO₂'].map((t) => {
+    const d = h('div', '', bars); h('span', '', d, t); return h('i', '', h('div', 'bar', d));
+  });
+  h('div', 'note', box, ['Balken schematisch', 'Bars are schematic']);
+  const cam = shot([[0, [3.9, 1.6, 4.3], [1.75, 1.2, 0]], [1, [2.9, 1.7, 4.8], [1.55, 1.2, 0]]]);
+  const state = (p) => { const f = Math.min(3.999, p * 4), i = Math.floor(f); return [i, f - i]; };
+  return { el, gl: (p) => {
+    const [i, u] = state(p);
+    // plants shrink at the end of a crop and grow again as the next one
+    const scale = Math.max(.02, (i ? ease(seg(u, 0, .28)) : 1) * (i < 3 ? 1 - ease(seg(u, .9, 1)) : 1));
+    return { ...cam(p), hfov: 50, shift: narrow ? [0, .16] : [.17, 0], labels: [], crop: { ...CROPS[i], scale } };
+  }, update(p) {
+    const [i, u] = state(p), prev = CROPS[Math.max(0, i - 1)], k = ease(seg(u, 0, .25));
+    name.textContent = L(CROPS[i].name);
+    chips.forEach((c, j) => c.classList.toggle('on', i === j));
+    b.forEach((e, j) => { e.style.transform = `scaleX(${mix(prev.bars[j], CROPS[i].bars[j], k)})`; });
+  } };
+})();
+
+const scenes = [rack, belt, journey, gravity, inside, recipe, moduleScene, result];
+
+// The model loads in the background while chapter 1 is running. Until then,
+// and on devices without WebGL, a still image takes its place.
+let model = null, narrow = false, lastFrame = 0;
+const loopX = (i) => (i + .5) * .92 - 2.76;
+async function loadModel() {
+  $('gl').hidden = false;                          // needs a size during setup
+  $('gl').style.visibility = 'hidden';
+  try {
+    const { initLoop3D } = await import('./assets/loop-3d-module.js?v=10');
+    const x = loopX(4);                            // the loop shown in chapter 5
+    const defs = {
+      seed: ['Aussaat', 'Seeding'], harvest: ['Ernte', 'Harvest'], belt: ['Förderband', 'Conveyor belt'], led: ['LED-Licht zwischen den Loops', 'LED light between the loops'],
+      led2: ['LED-Licht', 'LED light'], leaf: ['Blätter am Licht', 'Leaves in the light'], root: ['Wurzeln, frei hängend', 'Roots, hanging free'], arm: ['Sprüharm', 'Spray arm'], tank2: ['Rücklauf wird wiederverwendet', 'Run-off is reused'],
+    };
+    model = initLoop3D($('gl'), {
+      driven: true,
+      onResize: () => { if (model) render(); },
+      anchors: {
+        led2: { at: [x + .46, 1.7, .5], rise: 14 }, leaf: { at: [x + .36, 1.3, .52], rise: 0 },
+        root: { at: [x - .16, 1.62, .5], rise: 26 }, arm: { at: [x, 1.18, .42], rise: 0 }, tank2: { at: [x + .1, -.02, .64], rise: 70 },
+      },
+      labels: Object.fromEntries(Object.entries(defs).map(([id, pair]) => [id, { text: L(pair), key: id }])),
+    });
+    for (const e of $('gl').querySelectorAll('[data-i18n]')) bind(defs[e.dataset.i18n], (t) => { e.textContent = t; });
+    drive(belt, 0, 0, 0);                          // compile shaders now, not at the chapter change
+  } catch (err) {
+    console.error('[film] 3D model not available:', err);
+    model = null;
+  }
+  $('gl').style.visibility = '';
+  $('gl').hidden = true;
+  render();
+}
+function drive(sc, p, time, dt) {
+  model.drive({ time: time + 10, belt: (time + 1) / 1.9, spray: .7, dt, crop: { ...PEA, scale: 1 }, ...sc.gl(p) });
+}
+
+// ---------------------------------------------------------------------------
+// Player
+// ---------------------------------------------------------------------------
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const playBtn = $('play'), seek = $('seek');
+let t = 0, playing = false, last = 0, cur = -1;
+seek.max = T;
+
+const caps = CH.map((c) => {
+  const e = h('div', 'cap', $('caps'));
+  h('div', 'eyebrow', e, c.eyebrow); h('h2', '', e, c.title); h('p', '', e, c.body);
+  return e;
+});
+const chapterBtns = CH.map((c, i) => {
+  const b = h('button', '', $('chapters'));
+  b.type = 'button';
+  bind(c.nav, (x) => { b.textContent = `${i + 1}  ${x}`; });
+  b.addEventListener('click', () => jump(i));
+  return b;
+});
+const clock = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+
+function render(dt = 0) {
+  let i = CH.length - 1;
+  while (i > 0 && t < CH[i].start) i--;
+  const c = CH[i], sc = scenes[i], local = Math.min(t - c.start, c.dur), p = local / c.dur;
+  if (i !== cur) {
+    cur = i;
+    scenes.forEach((x, j) => { x.el.style.display = j === i ? '' : 'none'; });
+    caps.forEach((e, j) => e.classList.toggle('on', j === i));
+    chapterBtns.forEach((b, j) => b.setAttribute('aria-current', j === i));
+    const row = $('chapters'), b = chapterBtns[i];
+    row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: reduce ? 'auto' : 'smooth' });
+    $('live').textContent = `${L(c.title)} ${L(c.body)}`;
+  }
+  // fade in and out through the dark stage
+  const fade = Math.min(i ? seg(local, 0, .45) : 1, i < CH.length - 1 ? 1 - seg(local, c.dur - .35, c.dur) : 1);
+  op(sc.el, fade);
+  const gl = $('gl'), poster = $('poster');
+  gl.hidden = !(sc.gl && model);
+  poster.hidden = !(sc.gl && !model);
+  sc.update(p, local);
+  if (!gl.hidden) { op(gl, fade); drive(sc, p, t, dt); }
+  seek.value = t;
+  seek.setAttribute('aria-valuetext', `${clock(t)} / ${clock(T)}`);
+  $('time').textContent = `${clock(t)} / ${clock(T)}`;
+  playBtn.textContent = L(playing ? ['Pause', 'Pause'] : t >= T ? ['Noch einmal', 'Play again'] : ['Abspielen', 'Play']);
+}
+function tick(now) {
+  if (!playing) return;
+  const dt = (now - last) / 1000; last = now;
+  t += Math.min(.1, dt);
+  if (t >= T) { t = T; playing = false; }
+  render(dt);
+  if (playing) requestAnimationFrame(tick);
+}
+function play() {
+  if (playing) return;
+  if (t >= T) t = 0;
+  playing = true; last = performance.now();
+  requestAnimationFrame(tick);
+}
+function pause() { playing = false; render(); }
+// With reduced motion a chapter button shows the finished picture
+function jump(i) { t = reduce ? CH[i].start + CH[i].dur * .8 : CH[i].start; if (reduce) playing = false; render(); }
+
+let byUser = false;                                // once the user pressed a button, never start on our own
+playBtn.addEventListener('click', () => { byUser = true; if (playing) pause(); else play(); });
+seek.addEventListener('input', () => { t = parseFloat(seek.value); render(); });
+document.addEventListener('keydown', (e) => {
+  if (/BUTTON|INPUT/.test(e.target.tagName)) return;
+  if (e.key === ' ') { e.preventDefault(); playBtn.click(); }
+  if (e.key === 'ArrowRight') jump(Math.min(CH.length - 1, cur + 1));
+  if (e.key === 'ArrowLeft') jump(Math.max(0, cur - 1));
+});
+
+// Play only while the stage is on screen
+let autoPaused = false;
+new IntersectionObserver(([e]) => {
+  if (e.intersectionRatio >= .4) {
+    if (autoPaused || (!byUser && !reduce && t === 0)) { autoPaused = false; play(); }
+  } else if (playing && e.intersectionRatio < .1) { autoPaused = true; pause(); }
+}, { threshold: [0, .1, .4] }).observe(stage);
+
+function layout() {
+  narrow = stage.clientWidth < 520;
+  for (const [e, wide, slim] of views) e.setAttribute('viewBox', narrow ? slim : wide);
+}
+new ResizeObserver(() => { layout(); if (cur >= 0) render(); }).observe(stage);
+
+function setLang(l) {
+  lang = l;
+  for (const [set, pair] of texts) set(L(pair));
+  $('lang-de').setAttribute('aria-pressed', l === 'de'); $('lang-en').setAttribute('aria-pressed', l === 'en');
+  document.documentElement.lang = l;
+  try { history.replaceState(null, '', '#' + l); } catch (e) {}
+  cur = -1; render();
+}
+bind(EMBED ? ['Schematische Darstellung. Vergleichswerte für Regalfarmen sind Marktangaben.', 'Schematic illustration. Reference values for rack farms are market data.']
+  : ['Schematische Darstellung. Zahlen aus der OrbiFarm Investorenpräsentation, November 2026. Vergleichswerte für Regalfarmen sind Marktangaben.',
+    'Schematic illustration. Figures from the OrbiFarm investor presentation, November 2026. Reference values for rack farms are market data.'], (x) => { $('foot').textContent = x; });
+bind(['Position im Film', 'Position in the film'], (x) => seek.setAttribute('aria-label', x));
+bind(['Kapitel', 'Chapters'], (x) => $('chapters').setAttribute('aria-label', x));
+bind(['Animierte Darstellung der OrbiFarm-Technologie', 'Animated illustration of the OrbiFarm technology'], (x) => stage.setAttribute('aria-label', x));
+$('lang-de').addEventListener('click', () => setLang('de'));
+$('lang-en').addEventListener('click', () => setLang('en'));
+const fromHash = () => { const x = location.hash.slice(1); return x === 'de' || x === 'en' ? x : null; };
+addEventListener('hashchange', () => { const x = fromHash(); if (x && x !== lang) setLang(x); });
+
+// Embedded in technology.html: report the height, follow the page language
+if (EMBED && parent !== window) {
+  const wrap = document.querySelector('.wrap');
+  const tell = () => parent.postMessage({ type: 'orbifilm-height', h: Math.ceil(wrap.getBoundingClientRect().height) + 4 }, '*');
+  new ResizeObserver(tell).observe(wrap);
+  addEventListener('load', tell);
+  addEventListener('message', (e) => {
+    if (e.source === parent && e.data && e.data.type === 'orbifilm-lang' && (e.data.lang === 'de' || e.data.lang === 'en')) setLang(e.data.lang);
+  });
+}
+
+layout();
+setLang(fromHash() || ((navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en'));
+window.__film = { seek: (x) => { t = x; render(); }, pause: () => { byUser = true; pause(); }, lang: setLang, get ready() { return !!model; }, get playing() { return playing; } };
+loadModel();
 </script>
 
 </body>
