@@ -1,24 +1,18 @@
-// OrbiPlant® Module — 3D visualisation (open serpentine)
+// OrbiPlant® module: interactive 3D visualisation (open serpentine)
 // ---------------------------------------------------------------------
-// Correct topology (per user clarification April 2026):
-//   - A single continuous belt enters at the LEFT (intake / seedlings)
-//     and exits at the RIGHT (harvest / outlet). It is NOT a closed loop.
-//   - The belt serpentines through 6 loops left → right, each loop
-//     consisting of an up-run, a top wrap (180°) around a big pulley, and
-//     a down-run. Between adjacent loops, a short transfer at the bottom
-//     moves the belt from one loop's down-run to the next loop's up-run
-//     (180° wrap around a small bottom pulley).
-//   - Belt segments are discrete pods/trays; at the outlet they are
-//     removed, cleaned, replanted, and re-inserted at the intake.
+// Topology (per user clarification April 2026):
+//   - A single continuous belt enters at the LEFT (seedlings) and exits at
+//     the RIGHT (harvest). It is NOT a closed loop.
+//   - It serpentines through 6 loops. Each loop is an up-run, a 180° wrap
+//     over a top pulley (R255) and a down-run; a U-turn at the bottom leads
+//     to the next loop.
+//   - Plants always sit on the same face of the belt, so they face the LED
+//     ladders in the gaps BETWEEN loops, also in the bottom U-turns.
+//   - The aeroponic spray chamber is INSIDE each loop, where the roots hang.
 //
-// Per-loop architecture (inside view):
-//   - Aeroponic spray chamber INSIDE each loop (between up-run and down-run)
-//     — nozzles spray the roots which hang inward.
-//   - Plants face OUTWARD from each run (leaves away from belt centre,
-//     roots into the spray chamber).
-//   - LED panels are mounted BETWEEN loops (in the gap between down-run of
-//     loop N and up-run of loop N+1), illuminating the plants on both
-//     adjacent runs from the outside.
+// Performance: everything repeated (plants, roots, nozzles, LED bars) is
+// instanced and all static parts are merged per material. The LED light is an
+// analytic term in the material shader (see `lit`) instead of area lights.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -26,1592 +20,974 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-
-RectAreaLightUniformsLib.init();
 
 // ---------------------------------------------------------------------------
-// Public API — mount the 3D loop module into a container element.
-//   const handle = initLoop3D(document.getElementById('loop3d'), {
-//     autoRotate: true,     // default true — slow auto-orbit until user drags
-//     pauseWhenHidden: true, // default true — stop animating when out of viewport
+// Geometry of the module (metres)
+// ---------------------------------------------------------------------------
+const LOOPS    = 6;
+const HEIGHT   = 2.7;
+const DEPTH    = 1.25;                    // along Z (belt width direction)
+const R_TOP    = 0.255;                   // R255 top pulleys
+const LOOP_W   = 0.92;                    // footprint of one loop along X
+const R_BOT    = LOOP_W / 2 - R_TOP;      // U-turn radius = half the LED gap
+const WIDTH    = LOOPS * LOOP_W;
+const Y_BELT   = 0.03;                    // belt height at intake, outlet and U-turns
+const Y_BOT    = Y_BELT + R_BOT;          // centre of the U-turns
+const Y_TOP    = HEIGHT - R_TOP;          // centre of the top pulleys
+const Y_FLOOR  = -0.5;
+const X_IN     = -WIDTH / 2 - 0.85;       // belt start
+const X_OUT    =  WIDTH / 2 + 0.85;       // belt end
+const BELT_W   = 1.2;
+const BELT_T   = 0.012;
+const LANES    = 7;                       // plants across the belt
+const LANE_W   = BELT_W / LANES;
+const LED_Y0   = 0.42;
+const LED_Y1   = 2.5;
+const CYCLE    = 2.6;                     // seconds per harvested row
+
+const loopX = (i) => (i + 0.5) * LOOP_W - WIDTH / 2;
+const ledX  = (k) => k * LOOP_W - WIDTH / 2;
+
+const smooth = (a, b, x) => {
+  const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return u * u * (3 - 2 * u);
+};
+const mix = (a, b, u) => a + (b - a) * u;
+// Deterministic pseudo random number in [0,1)
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+// ---------------------------------------------------------------------------
+// Belt path: list of lines and arcs, addressed by distance from the intake.
+// ---------------------------------------------------------------------------
+const PATH = (() => {
+  const segs = [];
+  const line = (x0, y0, x1, y1) => segs.push({ x0, y0, x1, y1, len: Math.hypot(x1 - x0, y1 - y0) });
+  const arc = (cx, cy, r, a0, a1) => segs.push({ cx, cy, r, a0, a1, len: r * Math.abs(a1 - a0) });
+  const first = loopX(0) - R_TOP, last = loopX(LOOPS - 1) + R_TOP;
+
+  line(X_IN, Y_BELT, first - R_BOT, Y_BELT);
+  arc(first - R_BOT, Y_BOT, R_BOT, -Math.PI / 2, 0);
+  for (let i = 0; i < LOOPS; i++) {
+    const cx = loopX(i);
+    line(cx - R_TOP, Y_BOT, cx - R_TOP, Y_TOP);
+    arc(cx, Y_TOP, R_TOP, Math.PI, 0);
+    line(cx + R_TOP, Y_TOP, cx + R_TOP, Y_BOT);
+    if (i < LOOPS - 1) arc(cx + LOOP_W / 2, Y_BOT, R_BOT, Math.PI, 2 * Math.PI);
+  }
+  arc(last + R_BOT, Y_BOT, R_BOT, Math.PI, 1.5 * Math.PI);
+  line(last + R_BOT, Y_BELT, X_OUT, Y_BELT);
+
+  let s = 0;
+  for (const g of segs) { g.s0 = s; s += g.len; }
+  return { segs, length: s };
+})();
+
+// Writes position (x, y) and unit tangent (tx, ty) into `out`. The plant side
+// is always the left-hand normal of the tangent: (-ty, tx).
+function samplePath(s, out) {
+  let g = PATH.segs[0];
+  for (const c of PATH.segs) { if (s >= c.s0) g = c; else break; }
+  const u = Math.min(1, Math.max(0, (s - g.s0) / g.len));
+  if (g.r === undefined) {
+    out.x = mix(g.x0, g.x1, u); out.y = mix(g.y0, g.y1, u);
+    out.tx = (g.x1 - g.x0) / g.len; out.ty = (g.y1 - g.y0) / g.len;
+  } else {
+    const a = mix(g.a0, g.a1, u), dir = Math.sign(g.a1 - g.a0);
+    out.x = g.cx + g.r * Math.cos(a); out.y = g.cy + g.r * Math.sin(a);
+    out.tx = -Math.sin(a) * dir; out.ty = Math.cos(a) * dir;
+  }
+  return out;
+}
+
+const ROWS  = Math.round(PATH.length / 0.125);
+const PITCH = PATH.length / ROWS;         // distance between plant rows
+
+// ---------------------------------------------------------------------------
+// Small geometry helpers
+// ---------------------------------------------------------------------------
+// Merges geometries (position, normal, optional colour) into one.
+class Merger {
+  constructor() { this.p = []; this.n = []; this.c = []; }
+  add(geo, matrix) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    if (matrix) g.applyMatrix4(matrix);
+    for (const v of g.attributes.position.array) this.p.push(v);
+    for (const v of g.attributes.normal.array) this.n.push(v);
+    if (g.attributes.color) for (const v of g.attributes.color.array) this.c.push(v);
+    if (g !== geo) geo.dispose();
+    return this;
+  }
+  box(w, h, d, x, y, z, rz = 0) {
+    return this.add(new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().makeRotationZ(rz).setPosition(x, y, z));
+  }
+  // Cylinder between two points
+  rod(r, x0, y0, z0, x1, y1, z1, seg = 12) {
+    const a = new THREE.Vector3(x0, y0, z0), d = new THREE.Vector3(x1, y1, z1).sub(a);
+    const len = d.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+    return this.add(new THREE.CylinderGeometry(r, r, len, seg),
+      new THREE.Matrix4().compose(a.addScaledVector(d, 0.5), q, new THREE.Vector3(1, 1, 1)));
+  }
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    if (this.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    return g;
+  }
+}
+
+// One curved, slightly folded leaf along +X with its upper side towards +Y.
+function leafGeometry(len, width, curl, shade) {
+  const N = 5, pos = [], col = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N;
+    const w = width * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.72)), 0.8) * 0.5 + 0.0006;
+    const y = len * (0.16 * Math.sin(Math.PI * u) - curl * u * u);
+    for (let j = -1; j <= 1; j++) {
+      pos.push(u * len * (1 - 0.18 * curl * u), y + Math.abs(j) * w * 0.32, j * w);
+      const c = shade * (0.72 + 0.28 * u) * (j === 0 ? 1.12 : 1);
+      col.push(c, c, c);
+    }
+    if (i < N) for (let j = 0; j < 2; j++) {
+      const a = i * 3 + j;
+      idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Leafy plant growing along +X (away from the belt), unit height 1.
+function plantGeometry(nodes, leafLen, seed) {
+  const m = new Merger();
+  let r = seed * 100;
+  const rnd = () => hash(r++);
+  const X = new THREE.Vector3(1, 0, 0);
+  const d = new THREE.Vector3(), n = new THREE.Vector3(), side = new THREE.Vector3();
+
+  const stem = new THREE.CylinderGeometry(0.012, 0.024, 0.9, 5).rotateZ(-Math.PI / 2).translate(0.45, 0, 0);
+  stem.setAttribute('color', new THREE.Float32BufferAttribute(
+    new Array(stem.attributes.position.count * 3).fill(0.8), 3));
+  m.add(stem);
+
+  for (let k = 0; k < nodes; k++) {
+    const h = nodes === 1 ? 0.8 : mix(0.16, 0.95, k / (nodes - 1));
+    const top = k === nodes - 1;
+    const count = nodes === 1 ? 2 : (top ? 4 : 3);
+    for (let j = 0; j < count; j++) {
+      const az = (j / count) * Math.PI * 2 + k * 1.05 + rnd() * 0.6;
+      const el = mix(0.1, 0.55, h) + (rnd() - 0.5) * 0.4 + (top ? 0.3 : 0);
+      const len = leafLen * mix(1.08, top ? 0.55 : 0.85, h) * (0.85 + rnd() * 0.3);
+      d.set(Math.sin(el), Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az));
+      n.copy(X).addScaledVector(d, -d.x).normalize();
+      side.crossVectors(d, n);
+      const f = new THREE.Matrix4().makeBasis(d, n, side)
+        .setPosition(h + d.x * 0.03, d.y * 0.03, d.z * 0.03);
+      m.add(leafGeometry(len, len * (0.56 + rnd() * 0.14), 0.18 + rnd() * 0.3, mix(0.5, 1.08, h)), f);
+    }
+  }
+  return m.build();
+}
+
+// Tuft of tapered root ribbons along -X, unit length 1.
+function rootGeometry(seed) {
+  const pos = [], nor = [];
+  for (let k = 0; k < 9; k++) {
+    const az = hash(seed * 50 + k) * Math.PI * 2, spread = 0.1 + 0.3 * hash(seed * 70 + k);
+    const len = 0.55 + 0.45 * hash(seed * 90 + k), wob = hash(seed * 30 + k) * 6;
+    const at = (u) => [-u * len,
+      Math.cos(az) * spread * u + 0.05 * Math.sin(u * 5 + wob) * u,
+      Math.sin(az) * spread * u + 0.05 * Math.cos(u * 6 + wob) * u];
+    const S = 4;
+    for (let i = 0; i < S; i++) {
+      const a = at(i / S), b = at((i + 1) / S);
+      const wa = 0.022 * (1 - 0.75 * i / S), wb = 0.022 * (1 - 0.75 * (i + 1) / S);
+      const wy = Math.cos(k * 1.3), wz = Math.sin(k * 1.3);
+      const q = (p, w) => [p[0], p[1] + wy * w, p[2] + wz * w];
+      const [a0, a1, b0, b1] = [q(a, -wa), q(a, wa), q(b, -wb), q(b, wb)];
+      pos.push(...a0, ...a1, ...b1, ...a0, ...b1, ...b0);
+      for (let v = 0; v < 6; v++) nor.push(0, -wz, wy);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// Public API: mount the 3D module into a container element.
+//   const handle = initLoop3D(element, {
+//     autoRotate: true,       // slow orbit until the user interacts
+//     pauseWhenHidden: true,  // stop rendering outside the viewport
+//     labels: { seed: { key: 'loop.seedArea', text: 'Seedlings' }, ... },
+//     ariaLabel: '3D model ...',
 //   });
-//   handle.dispose();  // call to tear down (optional)
+//   handle.dispose();
+// Labels are HTML; `key` becomes data-i18n so the page's language switch
+// translates them. Known label ids: seed, led, aero, belt, tank, harvest.
 // ---------------------------------------------------------------------------
 export function initLoop3D(container, opts = {}) {
   if (!container) throw new Error('initLoop3D: container element required');
   const autoRotate      = opts.autoRotate      !== false;
   const pauseWhenHidden = opts.pauseWhenHidden !== false;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Phones and tablets: no post-processing
+  const lite = window.matchMedia('(pointer: coarse)').matches;
 
-  // Ensure container has positioning + size context
-  if (getComputedStyle(container).position === 'static') {
-    container.style.position = 'relative';
-  }
+  if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
   container.style.overflow = 'hidden';
-
   const getW = () => Math.max(1, container.clientWidth);
   const getH = () => Math.max(1, container.clientHeight);
 
-// ---------------------------------------------------------------------------
-// Module geometry (metres)
-// ---------------------------------------------------------------------------
-const NUM_LOOPS       = 6;
-const MODULE_HEIGHT   = 2.7;
-const MODULE_DEPTH    = 1.25;       // along Z (belt width)
-const PULLEY_RADIUS   = 0.255;      // R255 top pulleys
-const LOOP_WIDTH      = 0.92;       // per-loop horizontal footprint (along X) — wider gap for LED panels + plants
-const RUN_OFFSET      = PULLEY_RADIUS;                              // up/down runs sit ±R from loop centre
-const LOOP_GAP        = LOOP_WIDTH - 2 * RUN_OFFSET;                // gap between adjacent loops (along X)
-const BOTTOM_PULLEY_R = Math.min(0.16, LOOP_GAP / 2);               // small idler between loops
-
-const MODULE_WIDTH    = NUM_LOOPS * LOOP_WIDTH;
-
-// centre of loop i (0..NUM_LOOPS-1) along X
-function loopCX(i) {
-  return (i + 0.5) * LOOP_WIDTH - MODULE_WIDTH / 2;
-}
-
-// ---------------------------------------------------------------------------
-// Renderer + scene
-// ---------------------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-// Cap at 1.5 — on a 2x retina display, 2x renders 4× the pixels for marginal
-// crispness gain, 1.5x is still sharp and ~44% faster on the GPU.
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-renderer.setSize(getW(), getH());
-renderer.setClearColor(0x05030a, 1);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.domElement.style.display = 'block';
-renderer.domElement.style.width = '100%';
-renderer.domElement.style.height = '100%';
-container.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x0a0514, 0.025);
-
-const camera = new THREE.PerspectiveCamera(38, getW() / getH(), 0.05, 100);
-// Start angle ≈ 0.61 rad so the orbit picks up seamlessly from here
-camera.position.set(3.55, 2.4, 5.05);
-
-// Plain wheel / two-finger scrolling must keep scrolling the page: the viewer
-// is nearly viewport-high and would otherwise trap the scroll. Zoom only on
-// pinch (trackpad pinch arrives as wheel + ctrlKey) or Ctrl/Cmd + wheel.
-// Registered before OrbitControls so it runs first.
-renderer.domElement.addEventListener('wheel', (e) => {
-  if (!(e.ctrlKey || e.metaKey)) e.stopImmediatePropagation();
-}, { capture: true, passive: true });
-
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const controls = new OrbitControls(camera, renderer.domElement);
-// Touch: vertical swipes scroll the page, horizontal drags rotate, pinch zooms.
-renderer.domElement.style.touchAction = 'pan-y';
-controls.target.set(0, MODULE_HEIGHT / 2, 0);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.minDistance = 2;
-controls.maxDistance = 15;
-controls.autoRotate = false;  // We drive camera manually for a cinematic flyover
-
-// ---------------------------------------------------------------------------
-// AUTO ORBIT
-// Simple 360° horizontal orbit around the installation at a constant radius
-// and height — no zoom-in/out, no altitude change. Feels calm and lets the
-// viewer take in details at their own pace.
-// Pauses instantly on user interaction (drag / wheel / pinch) and resumes
-// 12 s after the last interaction, smoothly blending from the user's current
-// viewpoint back onto the orbit path so there's no visible jump.
-// ---------------------------------------------------------------------------
-const ORBIT_RADIUS   = 6.4;                                         // m
-const ORBIT_HEIGHT   = 2.4;                                         // camera Y (m)
-const ORBIT_DURATION = 90;                                          // seconds per full 360°
-const ORBIT_IDLE_RESUME_DELAY = 12;
-const ORBIT_RESUME_BLEND      = 2.5;
-const ORBIT_TARGET   = new THREE.Vector3(0, MODULE_HEIGHT / 2, 0);
-
-let orbitActive        = autoRotate && !reduceMotion;
-let orbitAngle         = 0.61;                 // rad — matches initial camera position
-let orbitIdleSinceT    = -1;
-let orbitResumeBlend   = 1;                    // 1 = fully on orbit path
-let currentSceneTime   = 0;                    // updated each animate() frame
-const _orbitResumePos  = new THREE.Vector3();
-const _orbitResumeTgt  = new THREE.Vector3();
-
-function easeInOutSine(x) {
-  return -(Math.cos(Math.PI * x) - 1) / 2;
-}
-
-function updateOrbit(dt, t) {
-  if (reduceMotion) return;   // no automatic camera movement
-  // Resume from idle
-  if (!orbitActive && orbitIdleSinceT > 0 && (t - orbitIdleSinceT) >= ORBIT_IDLE_RESUME_DELAY) {
-    orbitActive = true;
-    _orbitResumePos.copy(camera.position);
-    _orbitResumeTgt.copy(controls.target);
-    // Sync orbitAngle to the user's current azimuth so the orbit continues
-    // from where they left off (no snap).
-    const dx = camera.position.x - ORBIT_TARGET.x;
-    const dz = camera.position.z - ORBIT_TARGET.z;
-    orbitAngle = Math.atan2(dx, dz);
-    orbitResumeBlend = 0;
+  // -------------------------------------------------------------------------
+  // Renderer, camera, controls
+  // -------------------------------------------------------------------------
+  const renderer = new THREE.WebGLRenderer({ antialias: lite, powerPreference: 'high-performance' });
+  let pixelRatio = Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 1.75);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(getW(), getH());
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;    // only static parts cast shadows
+  renderer.shadowMap.needsUpdate = true;
+  const canvas = renderer.domElement;
+  canvas.style.cssText = 'display:block;width:100%;height:100%';
+  if (opts.ariaLabel) {
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', opts.ariaLabel);
   }
+  container.appendChild(canvas);
 
-  if (!orbitActive) return;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, getW() / getH(), 0.1, 80);
 
-  // Advance angle uniformly (constant angular speed → smooth motion)
-  orbitAngle += (Math.PI * 2 / ORBIT_DURATION) * dt;
-  if (orbitAngle > Math.PI) orbitAngle -= Math.PI * 2;
+  // Plain wheel / two-finger scrolling must keep scrolling the page. Zoom only
+  // on pinch (arrives as wheel + ctrlKey) or Ctrl/Cmd + wheel. Registered
+  // before OrbitControls so it runs first.
+  canvas.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) e.stopImmediatePropagation();
+  }, { capture: true, passive: true });
 
-  if (orbitResumeBlend < 1) {
-    orbitResumeBlend = Math.min(1, orbitResumeBlend + dt / ORBIT_RESUME_BLEND);
+  const controls = new OrbitControls(camera, canvas);
+  // Touch: vertical swipes scroll the page, horizontal drags rotate, pinch zooms.
+  canvas.style.touchAction = 'pan-y';
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 1.6;
+  controls.maxDistance = 16;
+  controls.maxPolarAngle = Math.PI * 0.54;  // stay above the floor
+
+  // Slow 360° orbit. Pauses on interaction and blends back 12 s later.
+  const ORBIT_TARGET = new THREE.Vector3(0.6, 1.1, 0);
+  const ORBIT_DURATION = 90, ORBIT_RESUME_DELAY = 12, ORBIT_BLEND = 2.5;
+  let orbitOn = autoRotate && !reduceMotion;
+  let orbitAngle = 0.5, orbitBlend = 1, idleSince = -1, time = 0;
+  const fromPos = new THREE.Vector3(), fromTarget = new THREE.Vector3(), orbitPos = new THREE.Vector3();
+
+  function orbitPosition(out) {
+    // Distance that keeps the whole module in frame for this aspect ratio
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const r = Math.min(14, Math.max(1.95 / tan, 4.05 / (tan * camera.aspect)) + 1.0);
+    return out.set(ORBIT_TARGET.x + Math.sin(orbitAngle) * r, ORBIT_TARGET.y + r * 0.12,
+      ORBIT_TARGET.z + Math.cos(orbitAngle) * r);
   }
-
-  const orbitX = ORBIT_TARGET.x + Math.sin(orbitAngle) * ORBIT_RADIUS;
-  const orbitZ = ORBIT_TARGET.z + Math.cos(orbitAngle) * ORBIT_RADIUS;
-  const orbitY = ORBIT_HEIGHT;
-
-  if (orbitResumeBlend < 1) {
-    const be = easeInOutSine(orbitResumeBlend);
-    camera.position.set(
-      _orbitResumePos.x + (orbitX - _orbitResumePos.x) * be,
-      _orbitResumePos.y + (orbitY - _orbitResumePos.y) * be,
-      _orbitResumePos.z + (orbitZ - _orbitResumePos.z) * be,
-    );
-    controls.target.set(
-      _orbitResumeTgt.x + (ORBIT_TARGET.x - _orbitResumeTgt.x) * be,
-      _orbitResumeTgt.y + (ORBIT_TARGET.y - _orbitResumeTgt.y) * be,
-      _orbitResumeTgt.z + (ORBIT_TARGET.z - _orbitResumeTgt.z) * be,
-    );
-  } else {
-    camera.position.set(orbitX, orbitY, orbitZ);
+  function resetCamera() {
+    orbitPosition(camera.position);
     controls.target.copy(ORBIT_TARGET);
+    controls.update();
   }
-}
+  resetCamera();
+  let touched = false;
+  controls.addEventListener('start', () => { touched = true; orbitOn = false; idleSince = -1; });
+  controls.addEventListener('end', () => { idleSince = time; });
 
-// Track interaction — pause orbit instantly, resume after idle.
-let userHasInteracted = false;
-controls.addEventListener('start', () => {
-  userHasInteracted = true;
-  orbitActive = false;
-  orbitIdleSinceT = -1;
-});
-controls.addEventListener('end', () => {
-  orbitIdleSinceT = currentSceneTime;
-});
+  function updateOrbit(dt) {
+    if (!autoRotate || reduceMotion) return;
+    if (!orbitOn && idleSince >= 0 && time - idleSince >= ORBIT_RESUME_DELAY) {
+      orbitOn = true; idleSince = -1; orbitBlend = 0;
+      fromPos.copy(camera.position); fromTarget.copy(controls.target);
+      orbitAngle = Math.atan2(camera.position.x - ORBIT_TARGET.x, camera.position.z - ORBIT_TARGET.z);
+    }
+    if (!orbitOn) return;
+    orbitAngle = (orbitAngle + (Math.PI * 2 / ORBIT_DURATION) * dt) % (Math.PI * 2);
+    orbitBlend = Math.min(1, orbitBlend + dt / ORBIT_BLEND);
+    const b = smooth(0, 1, orbitBlend);
+    camera.position.lerpVectors(fromPos, orbitPosition(orbitPos), b);
+    controls.target.lerpVectors(fromTarget, ORBIT_TARGET, b);
+  }
 
-// ---------------------------------------------------------------------------
-// Lighting — neutral studio
-// ---------------------------------------------------------------------------
-scene.add(new THREE.HemisphereLight(0xc9b3ff, 0x0a0514, 0.5));
+  // -------------------------------------------------------------------------
+  // Studio: backdrop, reflections, key light, floor
+  // -------------------------------------------------------------------------
+  function canvasTexture(w, h, draw, srgb = true) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
 
-const keyLight = new THREE.DirectionalLight(0xffffff, 1.3);
-keyLight.position.set(5, 6, 5);
-keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1024, 1024);   // 1024² is plenty for the small area we cast onto
-keyLight.shadow.camera.left   = -3;
-keyLight.shadow.camera.right  =  3;
-keyLight.shadow.camera.top    =  3.5;
-keyLight.shadow.camera.bottom = -0.5;
-keyLight.shadow.camera.near = 0.5;
-keyLight.shadow.camera.far = 20;
-keyLight.shadow.bias = -0.0005;
-scene.add(keyLight);
-
-const fillLight = new THREE.DirectionalLight(0xa896ff, 0.4);
-fillLight.position.set(-4, 3, -3);
-scene.add(fillLight);
-
-// ---------------------------------------------------------------------------
-// Floor
-// ---------------------------------------------------------------------------
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(20, 20),
-  new THREE.MeshStandardMaterial({ color: 0x120a20, metalness: 0.25, roughness: 0.85 }),
-);
-floor.rotation.x = -Math.PI / 2;
-floor.position.y = -0.02;
-floor.receiveShadow = true;
-scene.add(floor);
-
-// ---------------------------------------------------------------------------
-// BELT PATH — open serpentine from left to right.
-// Entry: bottom-left, slightly below floor, horizontal stub going into loop 0.
-// Exit:  bottom-right, horizontal stub going out of last loop.
-// Segments array: each segment is a line or arc; together they form the path
-// parameterised by distance from intake.
-// ---------------------------------------------------------------------------
-function buildBeltSegments() {
-  const segs = [];
-  const yBot = BOTTOM_PULLEY_R;                 // bottom pulley centre height
-  const yTop = MODULE_HEIGHT - PULLEY_RADIUS;   // top pulley centre height
-  const intakeX = -MODULE_WIDTH / 2 - 0.85;      // longer intake stub \u2014 seedling area
-  const outletX =  MODULE_WIDTH / 2 + 0.3;      // outlet stub ends 30 cm right
-
-  // --- intake stub: horizontal line from intakeX to first up-run X, at y = yBot
-  const firstUpX = loopCX(0) - RUN_OFFSET;
-  segs.push({
-    kind: 'line',
-    p0: new THREE.Vector3(intakeX, yBot, 0),
-    p1: new THREE.Vector3(firstUpX, yBot, 0),
-    outward: new THREE.Vector3(0, 1, 0),   // plants on top (horizontal belt)
+  scene.background = canvasTexture(64, 512, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#0b0f0d');
+    grad.addColorStop(0.55, '#2b3230');
+    grad.addColorStop(0.75, '#1b211f');
+    grad.addColorStop(1, '#0b0f0d');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
   });
 
-  for (let i = 0; i < NUM_LOOPS; i++) {
-    const cx = loopCX(i);
-    const xUp = cx - RUN_OFFSET;
-    const xDn = cx + RUN_OFFSET;
+  // Reflections for the metal parts: a dark room with a few softboxes
+  {
+    const room = new THREE.Scene();
+    room.add(new THREE.Mesh(new THREE.BoxGeometry(20, 12, 20),
+      new THREE.MeshBasicMaterial({ color: 0x23282a, side: THREE.BackSide })));
+    const soft = (w, h, x, y, z, v) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(v, v, v * 1.03), side: THREE.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m);
+    };
+    soft(9, 4, 0, 5.8, 0, 5);
+    soft(3, 7, 8, 1.5, 6, 6);
+    soft(3, 7, -9, 1.5, 3, 4);
+    soft(7, 3, -2, 2.5, -9, 4);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(room, 0.03).texture;
+    pmrem.dispose();
+    room.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  }
 
-    // up-run (straight, yBot → yTop) — plants face outward = -X (away from loop centre)
-    segs.push({
-      kind: 'line',
-      p0: new THREE.Vector3(xUp, yBot, 0),
-      p1: new THREE.Vector3(xUp, yTop, 0),
-      outward: new THREE.Vector3(-1, 0, 0),
+  const key = new THREE.DirectionalLight(0xffffff, 1.7);
+  key.position.set(4.5, 7, 6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -5.5, right: 5.5, top: 4, bottom: -4, near: 1, far: 20 });
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.015;
+  key.shadow.radius = 5;
+  scene.add(key);
+
+  const fadeDisc = (r, y, stops, blending) => {
+    const tex = canvasTexture(256, 256, (g, w) => {
+      const grad = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      for (const [o, c] of stops) grad.addColorStop(o, c);
+      g.fillStyle = grad; g.fillRect(0, 0, w, w);
     });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), blending
+      ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending })
+      : new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.7, envMapIntensity: 0.5 }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = y;
+    scene.add(m);
+    return m;
+  };
+  const floor = fadeDisc(9, Y_FLOOR, [[0, 'rgba(74,82,80,1)'], [0.45, 'rgba(58,66,64,.9)'], [1, 'rgba(40,46,44,0)']]);
+  floor.receiveShadow = true;
+  floor.renderOrder = -2;
+  // Light of the LED ladders spilling onto the floor
+  const glow = fadeDisc(1, Y_FLOOR + 0.004, [[0, 'rgba(255,170,235,.34)'], [0.5, 'rgba(230,120,215,.12)'], [1, 'rgba(200,90,200,0)']], THREE.AdditiveBlending);
+  glow.scale.set(4.6, 2.1, 1);
+  glow.renderOrder = -1;
 
-    // top wrap: semicircle around (cx, yTop) from angle π to 0 (over the top)
-    segs.push({
-      kind: 'arc',
-      centre: new THREE.Vector3(cx, yTop, 0),
-      radius: RUN_OFFSET,
-      aStart: Math.PI,
-      aEnd: 0,
-      // plants on this arc face outward = radial outward (+Y at top)
-      wrapSide: 'top',
-    });
+  // -------------------------------------------------------------------------
+  // Materials. `lit` adds the LED light: every fragment in a gap between two
+  // loops is lit from the nearest LED ladder; the belt blocks the light, so
+  // the inside of a loop only gets a faint cool fill.
+  // inner: how much of the studio light reaches the material inside a loop.
+  // bend: local curvature along world Y (+ leaves reach up, - roots droop).
+  // -------------------------------------------------------------------------
+  const uTime = { value: 0 };
+  function lit(mat, { gain = 1, wrap = 0.15, bend = 0, sway = 0, inner = 0.3 } = {}) {
+    const f = (x) => x.toFixed(4);
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = uTime;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vW;\nuniform float uTime;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          #if defined(USE_INSTANCING) && ${bend || sway ? 1 : 0}
+            vec3 sx = instanceMatrix[0].xyz;
+            float len2 = dot(sx, sx);
+            float ext = position.x * position.x;
+            // world up in instance space (instances are uniformly scaled)
+            vec3 up = vec3(instanceMatrix[0].y, instanceMatrix[1].y, instanceMatrix[2].y) / sqrt(len2);
+            transformed += up * ext * ${f(bend)};
+            vec3 ip = instanceMatrix[3].xyz;
+            transformed.yz += ext * ${f(sway)} * vec2(
+              sin(uTime * 1.3 + ip.y * 5.0 + ip.z * 9.0), cos(uTime * 1.1 + ip.x * 4.0 + ip.z * 7.0));
+          #endif`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vec4 wp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            wp = instanceMatrix * wp;
+          #endif
+          vW = (modelMatrix * wp).xyz;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          {
+            vec3 wn = inverseTransformDirection(normal, viewMatrix);
+            float k = clamp(floor((vW.x + ${f(WIDTH / 2)}) / ${f(LOOP_W)} + 0.5), 0.0, ${f(LOOPS)});
+            float dx = vW.x + ${f(WIDTH / 2)} - k * ${f(LOOP_W)};
+            float open = 1.0 - smoothstep(${f(R_BOT - 0.002)}, ${f(R_BOT + 0.004)}, abs(dx));
+            // beyond the two outer ladders nothing blocks the light
+            if ((k < 0.5 && dx < 0.0) || (k > ${f(LOOPS - 0.5)} && dx > 0.0)) open = 1.0;
+            // above the pulleys and below the belt the LEDs are not visible
+            open *= 1.0 - smoothstep(${f(LED_Y1)}, ${f(HEIGHT + 0.1)}, vW.y);
+            open *= smoothstep(${f(Y_BELT - 0.03)}, ${f(Y_BELT + 0.005)}, vW.y);
+            vec3 toLed = vec3(-dx,
+              clamp(vW.y, ${f(LED_Y0)}, ${f(LED_Y1)}) - vW.y,
+              clamp(vW.z, ${f(-BELT_W / 2)}, ${f(BELT_W / 2)}) - vW.z);
+            float dist = length(toLed) + 1e-3;
+            float nl = dot(wn, toLed / dist);
+            nl = max(0.0, (nl + ${f(wrap)}) / ${f(1 + wrap)});
+            float att = 1.0 / (1.0 + dist * dist * 9.0);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.55, 0.91) * open * nl * att * ${f(1.25 * gain)};
+            // spray chamber: faint cool light inside the loops
+            float inside = (1.0 - open) * step(abs(vW.x), ${f(WIDTH / 2)}) * step(abs(vW.z), ${f(DEPTH / 2 + 0.005)})
+              * step(${f(Y_BELT)}, vW.y) * step(vW.y, ${f(HEIGHT - 0.02)});
+            diffuseColor.rgb *= mix(1.0, ${f(inner)}, inside);   // little studio light gets in
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(0.5, 0.76, 1.0) * inside * 0.3;
+          }`);
+    };
+    mat.customProgramCacheKey = () => `lit|${gain}|${wrap}|${bend}|${sway}|${inner}`;
+    return mat;
+  }
+  const std = (color, metalness, roughness, extra) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
 
-    // down-run (straight, yTop → yBot) — plants face outward = +X
-    segs.push({
-      kind: 'line',
-      p0: new THREE.Vector3(xDn, yTop, 0),
-      p1: new THREE.Vector3(xDn, yBot, 0),
-      outward: new THREE.Vector3(1, 0, 0),
-    });
+  const steelMat  = lit(std(0xaeb4b8, 0.85, 0.36), { gain: 0.5 });
+  const darkMat   = lit(std(0x2a2f31, 0.6, 0.45), { gain: 0.6 });
+  const whiteMat  = lit(std(0xd6d9da, 0.1, 0.5), { gain: 0.6 });
+  const yellowMat = std(0xe8b800, 0, 0.45);
+  const accentMat = std(0x00a848, 0.1, 0.45);
+  const glassMat  = std(0xcfe6f2, 0.1, 0.08, { transparent: true, opacity: 0.09, depthWrite: false });
 
-    // transfer to next loop (if not last): 180° wrap under the next bottom pulley
-    if (i < NUM_LOOPS - 1) {
-      const nextCx = loopCX(i + 1);
-      const xNextUp = nextCx - RUN_OFFSET;
-      const midCX  = (xDn + xNextUp) / 2;
-      const rArc   = (xNextUp - xDn) / 2;
-      segs.push({
-        kind: 'arc',
-        centre: new THREE.Vector3(midCX, yBot, 0),
-        radius: rArc,
-        aStart: Math.PI,    // (midCX - r, yBot) = (xDn, yBot)
-        aEnd: 2 * Math.PI,  // (midCX + r, yBot) = (xNextUp, yBot) — via bottom (dips under floor? no, under = +y negative)
-        wrapSide: 'bottom',
+  const root = new THREE.Group();
+  scene.add(root);
+  const addMesh = (geo, mat, cast = true) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = cast; m.receiveShadow = true;
+    root.add(m);
+    return m;
+  };
+
+  // -------------------------------------------------------------------------
+  // Static construction, merged per material
+  // -------------------------------------------------------------------------
+  const steel = new Merger(), dark = new Merger(), white = new Merger(), yellow = new Merger(), accent = new Merger();
+  const glass = new Merger();
+  const zF = DEPTH / 2 + 0.1, zB = -zF;         // front and rear frame planes
+
+  // Frame: columns in line with the LED gaps, beams, bracing on the rear
+  const FRAME_H = HEIGHT + 0.16;
+  const cols = [0, 2, 4, 6].map(ledX);
+  for (const x of cols) for (const z of [zF, zB]) {
+    steel.box(0.055, FRAME_H - Y_FLOOR, 0.055, x, (FRAME_H + Y_FLOOR) / 2, z);
+    steel.box(0.13, 0.014, 0.13, x, Y_FLOOR + 0.007, z);
+  }
+  for (const z of [zF, zB]) steel.box(WIDTH + 0.055, 0.07, 0.05, 0, FRAME_H, z);
+  steel.box(WIDTH, 0.05, 0.04, 0, HEIGHT / 2, zB - 0.02);
+  for (const x of cols) steel.box(0.05, 0.07, 2 * zF, x, FRAME_H, 0);
+  for (let b = 0; b < 3; b++) for (const [y0, y1] of [[0.02, HEIGHT / 2], [HEIGHT / 2, FRAME_H - 0.05]]) {
+    const up = (b + (y0 > 1 ? 1 : 0)) % 2 === 0;
+    steel.rod(0.018, cols[b], up ? y0 : y1, zB - 0.036, cols[b + 1], up ? y1 : y0, zB - 0.036, 8);
+  }
+
+  // Nutrient tank under the module, with doors
+  const TANK_D = DEPTH + 0.02, tankTop = Y_BELT - 0.05;
+  white.box(WIDTH - 0.06, tankTop - Y_FLOOR - 0.08, TANK_D, 0, (tankTop + Y_FLOOR + 0.08) / 2, 0);
+  dark.box(WIDTH - 0.16, 0.08, TANK_D - 0.1, 0, Y_FLOOR + 0.04, 0);
+  steel.box(WIDTH, 0.03, TANK_D + 0.04, 0, tankTop, 0);
+  for (let i = 1; i < LOOPS; i++) dark.box(0.006, 0.36, TANK_D + 0.004, ledX(i), (tankTop + Y_FLOOR + 0.06) / 2, 0);
+  for (let i = 0; i < LOOPS; i++) {
+    dark.box(0.012, 0.1, TANK_D + 0.03, loopX(i) - 0.33, -0.2, 0);
+  }
+
+  // Intake and outlet tables with end rollers
+  for (const s of [-1, 1]) {
+    const xe = s < 0 ? X_IN : X_OUT, xi = s * WIDTH / 2, L = Math.abs(xe - xi);
+    for (const z of [-1, 1]) {
+      steel.box(L, 0.1, 0.03, (xe + xi) / 2, Y_BELT - 0.065, z * (BELT_W / 2 + 0.03));
+      steel.box(0.05, Y_BELT - 0.1 - Y_FLOOR, 0.05, xe - s * 0.12, (Y_BELT - 0.1 + Y_FLOOR) / 2, z * (BELT_W / 2 + 0.03));
+    }
+    steel.rod(0.045, xe, Y_BELT - 0.055, -BELT_W / 2, xe, Y_BELT - 0.055, BELT_W / 2, 20);
+    dark.rod(0.018, xe, Y_BELT - 0.055, -BELT_W / 2 - 0.06, xe, Y_BELT - 0.055, BELT_W / 2 + 0.06);
+  }
+
+  // Loops: pulley, drive, spray manifold, side panels, nutrient hose
+  const nozzles = [];
+  const NOZZLE_Y = [0.42, 0.8, 1.18, 1.56, 1.94, 2.3], NOZZLE_Z = [-0.4, 0, 0.4];
+  for (let i = 0; i < LOOPS; i++) {
+    const cx = loopX(i);
+    steel.rod(R_TOP - 0.02, cx, Y_TOP, -BELT_W / 2 + 0.03, cx, Y_TOP, BELT_W / 2 - 0.03, 48);
+    dark.rod(R_TOP * 0.62, cx, Y_TOP, BELT_W / 2 - 0.04, cx, Y_TOP, BELT_W / 2 - 0.02, 40);
+    steel.rod(0.045, cx, Y_TOP, -BELT_W / 2, cx, Y_TOP, BELT_W / 2 + 0.03, 20);
+    // drive on the rear
+    dark.rod(0.022, cx, Y_TOP, zB + 0.05, cx, Y_TOP, -BELT_W / 2);
+    steel.box(0.15, 0.17, 0.07, cx, Y_TOP, zB + 0.05);
+    steel.rod(0.036, cx, Y_TOP - 0.08, zB + 0.05, cx, Y_TOP - 0.29, zB + 0.05, 20);
+    dark.rod(0.038, cx, Y_TOP - 0.29, zB + 0.05, cx, Y_TOP - 0.32, zB + 0.05, 20);
+
+    // manifold: one riser per nozzle column
+    for (const z of NOZZLE_Z) {
+      white.rod(0.012, cx, Y_BELT, z, cx, 2.36, z, 10);
+      for (const y of NOZZLE_Y) for (const d of [-1, 1]) nozzles.push([cx, y, z, d]);
+    }
+    white.rod(0.016, cx, 0.12, -0.45, cx, 0.12, 0.45, 10);
+
+    // side panels follow the belt: slim between the runs, flared at the U-turns
+    const e = 0.012, sh = new THREE.Shape();
+    const xo = LOOP_W / 2 - 0.004, r = R_BOT + e;
+    sh.moveTo(-xo, Y_BELT - e);
+    sh.absarc(-LOOP_W / 2, Y_BOT, r, -Math.PI / 2 + 0.02, 0, false);
+    sh.lineTo(-R_TOP + e, Y_TOP);
+    sh.absarc(0, Y_TOP, R_TOP - e, Math.PI, 0, true);
+    sh.lineTo(R_TOP - e, Y_BOT);
+    sh.absarc(LOOP_W / 2, Y_BOT, r, Math.PI, 1.5 * Math.PI - 0.02, false);
+    sh.closePath();
+    white.add(new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false, curveSegments: 20 }),
+      new THREE.Matrix4().makeTranslation(cx, 0, -DEPTH / 2 - 0.012));
+    glass.add(new THREE.ShapeGeometry(sh, 20), new THREE.Matrix4().makeTranslation(cx, 0, DEPTH / 2));
+
+    // hose from the supply line on the floor to the manifold
+    const hose = new THREE.CatmullRomCurve3([
+      [cx + 0.16, Y_FLOOR + 0.05, zB - 0.55], [cx + 0.14, Y_FLOOR + 0.04, zB - 0.3],
+      [cx + 0.02, Y_FLOOR + 0.1, zB - 0.1], [cx, -0.18, -TANK_D / 2 - 0.02], [cx, -0.16, -TANK_D / 2 + 0.05],
+    ].map(p => new THREE.Vector3(...p)));
+    yellow.add(new THREE.TubeGeometry(hose, 20, 0.018, 8));
+  }
+  yellow.rod(0.03, -WIDTH / 2, Y_FLOOR + 0.05, zB - 0.55, WIDTH / 2 + 0.1, Y_FLOOR + 0.05, zB - 0.55, 14);
+
+  // Nozzles
+  {
+    const g = new THREE.ConeGeometry(0.013, 0.035, 10).rotateZ(-Math.PI / 2);
+    for (const [x, y, z, d] of nozzles) {
+      dark.add(g.clone(), new THREE.Matrix4().makeRotationY(d > 0 ? 0 : Math.PI).setPosition(x + d * 0.026, y, z));
+    }
+    g.dispose();
+  }
+
+  // LED ladders between the loops and at both ends
+  const bars = [];
+  const BAR_STEP = 0.16;
+  for (let k = 0; k <= LOOPS; k++) {
+    const x = ledX(k);
+    for (const z of [-1, 1]) steel.box(0.022, LED_Y1 - LED_Y0 + 0.36, 0.022, x, (LED_Y1 + LED_Y0) / 2 + 0.16, z * (BELT_W / 2 - 0.01));
+    for (let y = LED_Y0; y <= LED_Y1 + 1e-6; y += BAR_STEP) bars.push([x, y]);
+  }
+  for (const [x, y] of bars) steel.box(0.014, 0.022, BELT_W - 0.04, x, y, 0);
+  const barMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 2.75, 3.3) });
+  const barMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.013, BELT_W - 0.1), barMat, bars.length);
+  bars.forEach(([x, y], i) => barMesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, y, 0)));
+  barMesh.frustumCulled = false;
+  root.add(barMesh);
+
+  // Harvest station: crate next to the belt end, robot behind it
+  const CRATE_X = X_OUT + 0.42, ROBOT_X = X_OUT + 1.08, SHOULDER_Y = 0.42;
+  const CRATE_Y = -0.12;                        // inner bottom of the crate
+  dark.box(0.4, CRATE_Y - Y_FLOOR - 0.02, BELT_W - 0.1, CRATE_X, (CRATE_Y + Y_FLOOR - 0.02) / 2, 0);
+  accent.box(0.46, 0.02, BELT_W + 0.06, CRATE_X, CRATE_Y - 0.01, 0);
+  for (const s of [-1, 1]) {
+    accent.box(0.02, 0.13, BELT_W + 0.06, CRATE_X + s * 0.22, CRATE_Y + 0.065, 0);
+    accent.box(0.46, 0.13, 0.02, CRATE_X, CRATE_Y + 0.065, s * (BELT_W / 2 + 0.03));
+  }
+  dark.box(0.34, 0.04, 0.34, ROBOT_X, Y_FLOOR + 0.02, 0);
+  white.rod(0.095, ROBOT_X, Y_FLOOR + 0.04, 0, ROBOT_X, SHOULDER_Y - 0.1, 0, 28);
+  dark.rod(0.1, ROBOT_X, SHOULDER_Y - 0.14, 0, ROBOT_X, SHOULDER_Y - 0.11, 0, 28);
+
+  addMesh(steel.build(), steelMat);
+  addMesh(dark.build(), darkMat);
+  addMesh(white.build(), whiteMat);
+  addMesh(yellow.build(), yellowMat);
+  addMesh(accent.build(), accentMat);
+  const glassMesh = addMesh(glass.build(), glassMat, false);
+  glassMesh.renderOrder = 5;
+
+  // -------------------------------------------------------------------------
+  // Belt: perforated plates; the texture scrolls with the plants
+  // -------------------------------------------------------------------------
+  const beltTex = canvasTexture(256, 256, (g, w) => {
+    g.fillStyle = '#dfe1e2'; g.fillRect(0, 0, w, w);
+    g.fillStyle = '#5d6366';
+    for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) {
+      if (a === 2 && b === 2) continue;
+      g.beginPath();
+      g.ellipse((a + 0.5) * w / 5, (b + 0.5) * w / 5, 5.5, 8, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#8b9194'; g.beginPath(); g.arc(w / 2, w / 2, 27, 0, 7); g.fill();
+    g.fillStyle = '#23282a'; g.beginPath(); g.arc(w / 2, w / 2, 20, 0, 7); g.fill();
+    g.fillStyle = '#8f9598'; g.fillRect(0, 0, 4, w);     // joint between plates
+    g.fillStyle = '#f6f7f7'; g.fillRect(4, 0, 3, w);
+  });
+  beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping;
+  beltTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  {
+    const pos = [], nor = [], uv = [], idx = [], p = {};
+    const stations = [];
+    for (const g of PATH.segs) {
+      const n = g.r === undefined ? 1 : Math.ceil(Math.abs(g.a1 - g.a0) / (Math.PI / 28));
+      for (let i = 0; i < n; i++) stations.push(g.s0 + g.len * i / n);
+    }
+    stations.push(PATH.length);
+    const h = BELT_T / 2, w = BELT_W / 2;
+    // four faces: plant side, root side, front edge, rear edge
+    const faces = [[h, -w, h, w, 1, 0], [-h, w, -h, -w, -1, 0], [h, w, -h, w, 0, 1], [-h, -w, h, -w, 0, -1]];
+    for (const [o0, z0, o1, z1, no, nz] of faces) {
+      const base = pos.length / 3;
+      stations.forEach((s, i) => {
+        samplePath(s, p);
+        const nx = -p.ty, ny = p.tx;
+        pos.push(p.x + nx * o0, p.y + ny * o0, z0, p.x + nx * o1, p.y + ny * o1, z1);
+        nor.push(nx * no, ny * no, nz, nx * no, ny * no, nz);
+        uv.push(s / PITCH, z0 / LANE_W + 0.5, s / PITCH, z1 / LANE_W + 0.5);
+        if (i) { const b = base + i * 2; idx.push(b - 2, b - 1, b, b - 1, b + 1, b); }
       });
     }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    addMesh(g, lit(std(0xffffff, 0.05, 0.5, { map: beltTex }), { gain: 1.0 }));
   }
 
-  // outlet stub: horizontal from last down-run bottom to outletX
-  const lastDnX = loopCX(NUM_LOOPS - 1) + RUN_OFFSET;
-  segs.push({
-    kind: 'line',
-    p0: new THREE.Vector3(lastDnX, yBot, 0),
-    p1: new THREE.Vector3(outletX, yBot, 0),
-    outward: new THREE.Vector3(0, 1, 0),   // horizontal run → plants on top
-  });
-
-  // Compute lengths + cumulative t coordinates
-  let total = 0;
-  for (const s of segs) {
-    if (s.kind === 'line') s.length = s.p0.distanceTo(s.p1);
-    else                   s.length = Math.PI * s.radius;
-    s.t0 = total;
-    total += s.length;
-    s.t1 = total;
-  }
-  for (const s of segs) { s.t0 /= total; s.t1 /= total; }
-  return { segs, totalLength: total };
-}
-
-const { segs: BELT_SEGS, totalLength: BELT_LENGTH } = buildBeltSegments();
-
-// Sample position, tangent, outward at parameter t ∈ [0,1]
-// Returns a SHARED result object (mutated in place each call). Do not hold
-// references between calls. Called ~280 times per frame — allocating Vector3s
-// here would produce 17k garbage objects/second.
-const _beltResult = {
-  pos:     new THREE.Vector3(),
-  tangent: new THREE.Vector3(),
-  outward: new THREE.Vector3(),
-};
-function sampleBelt(t) {
-  t = Math.max(0, Math.min(1, t));
-  for (const s of BELT_SEGS) {
-    if (t >= s.t0 && t <= s.t1 + 1e-9) {
-      const u = (t - s.t0) / Math.max(1e-9, s.t1 - s.t0);
-      if (s.kind === 'line') {
-        _beltResult.pos.lerpVectors(s.p0, s.p1, u);
-        _beltResult.tangent.subVectors(s.p1, s.p0).normalize();
-        _beltResult.outward.copy(s.outward);
-        return _beltResult;
-      } else {
-        const ang = s.aStart + (s.aEnd - s.aStart) * u;
-        _beltResult.pos.set(
-          s.centre.x + s.radius * Math.cos(ang),
-          s.centre.y + s.radius * Math.sin(ang),
-          0,
-        );
-        const tanSign = s.aEnd > s.aStart ? +1 : -1;
-        _beltResult.tangent.set(-Math.sin(ang) * tanSign, Math.cos(ang) * tanSign, 0).normalize();
-        _beltResult.outward.set(Math.cos(ang), Math.sin(ang), 0);
-        return _beltResult;
-      }
-    }
-  }
-  // fallback — mutate the shared result to keep behaviour allocation-free
-  _beltResult.pos.set(0, 0, 0);
-  _beltResult.tangent.set(1, 0, 0);
-  _beltResult.outward.set(0, 1, 0);
-  return _beltResult;
-}
-
-// ---------------------------------------------------------------------------
-// Belt visualisation: twin tubes along ±Z edges + perpendicular slats
-// ---------------------------------------------------------------------------
-function buildBelt() {
-  const group = new THREE.Group();
-
-  const SAMPLES = 800;
-  // Belt body — solid dark grey, no transparency
-  const beltMat = new THREE.MeshStandardMaterial({
-    color: 0x1a1a22, metalness: 0.55, roughness: 0.55,
-    side: THREE.DoubleSide,
-  });
-
-  // Build the belt as a solid strip with rectangular cross-section spanning
-  // the module depth. Approach: generate a TubeGeometry along the belt path
-  // but with an elliptical cross-section (wide × thin) so it looks like a
-  // flat solid belt.
-  //
-  // Easier: for each sample step, build two triangles connecting the belt
-  // surface across the depth. We construct a ribbon mesh.
-  const topVerts = [];
-  const botVerts = [];
-  const beltThickness = 0.012;   // 12 mm
-  const beltHalfW = MODULE_DEPTH * 0.48;
-
-  for (let i = 0; i <= SAMPLES; i++) {
-    const { pos, tangent, outward } = sampleBelt(i / SAMPLES);
-    // normal to belt surface: use `outward` (the 'top' face points outward
-    // where plants are). opposite face points inward.
-    const n = outward.clone().normalize();
-    // Top surface position (pushed outward by half thickness)
-    const topCentre = pos.clone().addScaledVector(n, beltThickness / 2);
-    const botCentre = pos.clone().addScaledVector(n, -beltThickness / 2);
-    // Edges in ±Z direction (belt width)
-    const edge = new THREE.Vector3(0, 0, 1);
-    topVerts.push(topCentre.clone().addScaledVector(edge, -beltHalfW));
-    topVerts.push(topCentre.clone().addScaledVector(edge, +beltHalfW));
-    botVerts.push(botCentre.clone().addScaledVector(edge, -beltHalfW));
-    botVerts.push(botCentre.clone().addScaledVector(edge, +beltHalfW));
-  }
-
-  // Build a BufferGeometry: two strips (top + bottom) + two side strips
-  function buildStrip(verts) {
-    const positions = [];
-    const normals = [];
-    for (let i = 0; i < verts.length - 2; i += 2) {
-      const a = verts[i];
-      const b = verts[i + 1];
-      const c = verts[i + 2];
-      const d = verts[i + 3];
-      // Two triangles (a,b,d) and (a,d,c)
-      positions.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z);
-      positions.push(a.x, a.y, a.z, d.x, d.y, d.z, c.x, c.y, c.z);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  const topGeo = buildStrip(topVerts);
-  const botGeo = buildStrip(botVerts);
-  const topMesh = new THREE.Mesh(topGeo, beltMat);
-  const botMesh = new THREE.Mesh(botGeo, beltMat);
-  topMesh.castShadow = true; topMesh.receiveShadow = true;
-  botMesh.castShadow = true; botMesh.receiveShadow = true;
-  group.add(topMesh);
-  group.add(botMesh);
-
-  // Side strips (connecting top and bottom edges) — left (-z) and right (+z)
-  const sideVertsL = [];
-  const sideVertsR = [];
-  for (let i = 0; i <= SAMPLES; i++) {
-    sideVertsL.push(topVerts[i * 2].clone());      // -z top
-    sideVertsL.push(botVerts[i * 2].clone());      // -z bot
-    sideVertsR.push(topVerts[i * 2 + 1].clone()); // +z top
-    sideVertsR.push(botVerts[i * 2 + 1].clone()); // +z bot
-  }
-  const leftGeo = buildStrip(sideVertsL);
-  const rightGeo = buildStrip(sideVertsR);
-  const leftMesh = new THREE.Mesh(leftGeo, beltMat);
-  const rightMesh = new THREE.Mesh(rightGeo, beltMat);
-  leftMesh.castShadow = true; leftMesh.receiveShadow = true;
-  rightMesh.castShadow = true; rightMesh.receiveShadow = true;
-  group.add(leftMesh);
-  group.add(rightMesh);
-
-  // Subtle slat ridges on the belt top surface (every 8 cm) — visual detail
-  const slatMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2a35, metalness: 0.6, roughness: 0.4,
-  });
-  const SLAT_SPACING = 0.08;
-  const numSlats = Math.round(BELT_LENGTH / SLAT_SPACING);
-  for (let i = 0; i < numSlats; i++) {
-    const t = i / numSlats;
-    const { pos, tangent, outward } = sampleBelt(t);
-    const slatGeo = new THREE.BoxGeometry(0.008, 0.004, MODULE_DEPTH * 0.92);
-    const slat = new THREE.Mesh(slatGeo, slatMat);
-    // push slightly outside the top surface
-    const p = pos.clone().addScaledVector(outward.clone().normalize(), beltThickness / 2 + 0.002);
-    slat.position.copy(p);
-    slat.rotation.z = Math.atan2(tangent.y, tangent.x);
-    group.add(slat);
-  }
-
-  return group;
-}
-
-// ---------------------------------------------------------------------------
-// Pulleys — top (R255) and bottom (small) cylinders along Z
-// ---------------------------------------------------------------------------
-function buildPulleys() {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1a1220, metalness: 0.85, roughness: 0.35 });
-  const depth = MODULE_DEPTH * 0.88;
-
-  // Only top pulleys (R255). No bottom idlers — belt does a bare 180° transfer.
-  for (let i = 0; i < NUM_LOOPS; i++) {
-    const cx = loopCX(i);
-    const top = new THREE.Mesh(
-      new THREE.CylinderGeometry(RUN_OFFSET * 0.92, RUN_OFFSET * 0.92, depth, 32),
-      mat,
-    );
-    top.position.set(cx, MODULE_HEIGHT - PULLEY_RADIUS, 0);
-    top.rotation.x = Math.PI / 2;
-    top.castShadow = true;
-    group.add(top);
-  }
-  return group;
-}
-
-// ---------------------------------------------------------------------------
-// Aeroponic spray chambers — INSIDE each loop, between up-run and down-run.
-// Semi-transparent blue cylinder/capsule with nozzles.
-// ---------------------------------------------------------------------------
-function buildAeroponics() {
-  const group = new THREE.Group();
-
-  // Thin, glass-blue "column" inside each loop — subtle chamber outline
-  const chamberMat = new THREE.MeshPhysicalMaterial({
-    color: 0xa8d8ff, metalness: 0.0, roughness: 0.05,
-    transmission: 0.92, thickness: 0.015, ior: 1.33,
-    transparent: true, opacity: 0.2, side: THREE.DoubleSide,
-    envMapIntensity: 1.5,
-  });
-  const manifoldMat = new THREE.MeshStandardMaterial({
-    color: 0xd0d8e0, metalness: 0.85, roughness: 0.3,
-  });
-  const nozzleMat = new THREE.MeshStandardMaterial({
-    color: 0x8099b0, metalness: 0.7, roughness: 0.35,
-  });
-
-  // Layered spray cone for each nozzle — inner bright cone + outer soft cone
-  const sprayInnerMat = new THREE.MeshBasicMaterial({
-    color: 0xc8e8ff, transparent: true, opacity: 0.75,
-    side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const sprayOuterMat = new THREE.MeshBasicMaterial({
-    color: 0xe8f3ff, transparent: true, opacity: 0.4,
-    side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-
-  for (let i = 0; i < NUM_LOOPS; i++) {
-    const cx = loopCX(i);
-
-    // Subtle chamber envelope — slim & mostly transparent
-    const chamberW = RUN_OFFSET * 1.3;
-    const chamber = new THREE.Mesh(
-      new THREE.BoxGeometry(chamberW, MODULE_HEIGHT * 0.82, MODULE_DEPTH * 0.85),
-      chamberMat,
-    );
-    chamber.position.set(cx, MODULE_HEIGHT / 2, 0);
-    group.add(chamber);
-
-    // Central vertical manifold (water supply pipe)
-    const pipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, MODULE_HEIGHT * 0.82, 16),
-      manifoldMat,
-    );
-    pipe.position.set(cx, MODULE_HEIGHT / 2, 0);
-    pipe.castShadow = true;
-    group.add(pipe);
-
-    // Nozzles: 3 columns along Z × several heights, spraying left and right
-    // BUT only in directions where there's an adjacent loop (plants) —
-    // don't spray outward from the module's outer edges.
-    const nozzleHeights = [0.35, 0.75, 1.15, 1.55, 1.95, 2.35];
-    const zCols = [-MODULE_DEPTH * 0.3, 0, MODULE_DEPTH * 0.3];
-    const sprayDirs = [];
-    if (i > 0) sprayDirs.push(-1);              // spray left only if neighbour left
-    if (i < NUM_LOOPS - 1) sprayDirs.push(+1);  // spray right only if neighbour right
-
-    for (const y of nozzleHeights) {
-      for (const z of zCols) {
-        for (const dir of sprayDirs) {
-          // Nozzle body — small cone
-          const nozzle = new THREE.Mesh(
-            new THREE.ConeGeometry(0.015, 0.04, 12),
-            nozzleMat,
-          );
-          nozzle.position.set(cx + dir * 0.025, y, z);
-          nozzle.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-          group.add(nozzle);
-
-          // Nozzle tip (bright emissive dot)
-          const tip = new THREE.Mesh(
-            new THREE.SphereGeometry(0.005, 8, 6),
-            new THREE.MeshBasicMaterial({ color: 0xdff0ff }),
-          );
-          tip.position.set(cx + dir * 0.048, y, z);
-          group.add(tip);
-
-          // Outer soft spray cone
-          const coneLen = RUN_OFFSET * 0.85;
-          const coneR = RUN_OFFSET * 0.55;
-          const outerSpray = new THREE.Mesh(
-            new THREE.ConeGeometry(coneR, coneLen, 20, 1, true),
-            sprayOuterMat.clone(),
-          );
-          outerSpray.position.set(cx + dir * (0.05 + coneLen / 2), y, z);
-          outerSpray.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-          outerSpray.userData.baseOpacity = 0.4;
-          group.add(outerSpray);
-          (group.userData.sprayCones ||= []).push(outerSpray);
-
-          // Inner bright spray cone
-          const innerSpray = new THREE.Mesh(
-            new THREE.ConeGeometry(coneR * 0.6, coneLen * 0.85, 16, 1, true),
-            sprayInnerMat.clone(),
-          );
-          innerSpray.position.set(cx + dir * (0.05 + coneLen * 0.42), y, z);
-          innerSpray.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-          innerSpray.userData.baseOpacity = 0.75;
-          group.add(innerSpray);
-          (group.userData.sprayCones ||= []).push(innerSpray);
-        }
-      }
-    }
-
-    // Extra: animated mist particles drifting outward from each nozzle column.
-    // Each particle travels along ±X (outward from manifold), fades, then respawns.
-    const mistParticleMat = new THREE.MeshBasicMaterial({
-      color: 0xe8f3ff, transparent: true, opacity: 0.85,
-      depthWrite: false, blending: THREE.AdditiveBlending,
-    });
-    const mistParticles = [];
-    for (const y of nozzleHeights) {
-      for (const z of zCols) {
-        for (const dir of sprayDirs) {
-          // 14 particles per nozzle, staggered — dense mist cloud
-          for (let p = 0; p < 14; p++) {
-            const particle = new THREE.Mesh(
-              new THREE.SphereGeometry(0.014 + Math.random() * 0.01, 6, 5),
-              mistParticleMat.clone(),
-            );
-            // Initial random offset along travel path
-            const travel = RUN_OFFSET * 0.85;
-            const u = Math.random();                       // initial progress 0..1
-            particle.position.set(
-              cx + dir * (0.05 + u * travel),
-              y + (Math.random() - 0.5) * 0.02,
-              z + (Math.random() - 0.5) * 0.02,
-            );
-            particle.userData.cx = cx;
-            particle.userData.y0 = y;
-            particle.userData.z0 = z;
-            particle.userData.dir = dir;
-            particle.userData.u = u;
-            particle.userData.speed = 0.35 + Math.random() * 0.35;  // u/s
-            particle.userData.travel = travel;
-            particle.userData.jitter = Math.random() * Math.PI * 2;
-            group.add(particle);
-            mistParticles.push(particle);
-          }
-        }
-      }
-    }
-    // Stash particles on the group so animate() can update them
-    group.userData.mistParticles = (group.userData.mistParticles || []).concat(mistParticles);
-  }
-
-  return group;
-}
-
-// ---------------------------------------------------------------------------
-// LED panels — BETWEEN loops (and at the two outer edges), illuminating the
-// adjacent belt runs from the outside.
-// Panel positions along X: at every gap between loops, i.e. at x = loopEdge.
-// Outer panels at the far left and far right edges too.
-// ---------------------------------------------------------------------------
-function buildLEDs() {
-  const group = new THREE.Group();
-
-  const housingMat = new THREE.MeshStandardMaterial({
-    color: 0x1a0f22, metalness: 0.8, roughness: 0.35,
-  });
-
-  // Horticulture spectrum — subtle magenta mix instead of distinct stripes.
-  // Just two close magenta tones for a faint vertical variation.
-  const stripeColors = [
-    0xff2a9c,
-    0xd63fb0,
-    0xff2a9c,
-    0xd63fb0,
-    0xff2a9c,
-    0xd63fb0,
+  // -------------------------------------------------------------------------
+  // Plants and roots. Every frame each plant is written into the instanced
+  // mesh of its growth stage, so it grows while it travels along the belt.
+  // -------------------------------------------------------------------------
+  const PLANTS = ROWS * LANES;
+  const leafMat = lit(std(0xffffff, 0, 0.55, { vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 0.55 }),
+    { gain: 1.3, wrap: 0.6, bend: 0.22, sway: reduceMotion ? 0 : 0.035 });
+  const rootMat = lit(std(0xf3ead6, 0, 0.9, { side: THREE.DoubleSide }), { bend: -0.55, wrap: 0.6, inner: 0.85 });
+  const VARIANTS = 3;
+  const STAGES = [
+    { nodes: 1, leaf: 0.62 },                   // seedling: two seed leaves
+    { nodes: 3, leaf: 0.62 },
+    { nodes: 5, leaf: 0.56 },                   // ready for harvest
   ];
+  const plantMeshes = STAGES.map((st, a) => Array.from({ length: VARIANTS }, (_, v) => {
+    const m = new THREE.InstancedMesh(plantGeometry(st.nodes, st.leaf, a * 10 + v + 1), leafMat, PLANTS);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.setColorAt(0, new THREE.Color());
+    m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    m.receiveShadow = true;
+    root.add(m);
+    return m;
+  }));
+  const rootMeshes = Array.from({ length: VARIANTS }, (_, v) => {
+    const m = new THREE.InstancedMesh(rootGeometry(v + 1), rootMat, PLANTS);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    root.add(m);
+    return m;
+  });
 
-  // Panel positions along X \u2014 outer LEFT panel omitted so the seedling intake
-  // stays visible in this view.
-  const positions = [];
-  for (let i = 0; i < NUM_LOOPS - 1; i++) {
-    const xMid = (loopCX(i) + loopCX(i + 1)) / 2;
-    positions.push({ x: xMid, faces: 'both' });
+  const YOUNG = new THREE.Color(0x9cc63a), MATURE = new THREE.Color(0x3f8a2c);
+  const tint = new THREE.Color();
+  // Column-major uniform-scale matrix: X = plant axis (nx, ny), Z = belt width,
+  // twisted by `a` around the plant axis.
+  function writeMatrix(arr, i, x, y, z, nx, ny, a, s) {
+    const c = Math.cos(a) * s, d = Math.sin(a) * s, o = i * 16;
+    arr[o] = nx * s;      arr[o + 1] = ny * s;     arr[o + 2] = 0;      arr[o + 3] = 0;
+    arr[o + 4] = -ny * c; arr[o + 5] = nx * c;     arr[o + 6] = d;      arr[o + 7] = 0;
+    arr[o + 8] = ny * d;  arr[o + 9] = -nx * d;    arr[o + 10] = c;     arr[o + 11] = 0;
+    arr[o + 12] = x;      arr[o + 13] = y;         arr[o + 14] = z;     arr[o + 15] = 1;
   }
-  positions.push({ x: loopCX(NUM_LOOPS - 1) + RUN_OFFSET + 0.06, faces: 'left' });
+  const plantHeight = (g) => 0.028 + 0.115 * Math.pow(g, 0.85);
+  const pathPoint = {};
 
-  const panelH = MODULE_HEIGHT * 0.88;
-  const panelD = MODULE_DEPTH * 0.88;
-  const panelThick = 0.04;
-
-  // Area-light colour: magenta-pink (equal red + blue, pulls toward violet)
-  const hortiLight = 0xff3fc8;
-
-  // Helper: build striped emissive surface on one side of the housing
-  function buildStripedFace(sign) {
-    // sign = +1 for right face, -1 for left face
-    // Build panelH tall, panelD wide, split into horizontal stripes along H
-    const faceGroup = new THREE.Group();
-    const stripeCount = stripeColors.length;
-    const stripeH = panelH / stripeCount;
-    for (let i = 0; i < stripeCount; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: stripeColors[i] });
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(panelD, stripeH), mat);
-      // Position along Y (local) — at local centre so the group pivot is at panel centre
-      strip.position.set(0, -panelH / 2 + stripeH / 2 + i * stripeH, 0);
-      faceGroup.add(strip);
-    }
-    faceGroup.rotation.y = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
-    faceGroup.rotation.z = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
-    // Hmm, with rotation.y = ±π/2, we're rotating the XY plane around Y.
-    // After this the plane faces ±X. The stripe-Y translation above becomes
-    // translation in local Y which after rotation maps to world Z. We actually
-    // want stripes along Y (world). Simpler: build stripes differently.
-    return faceGroup;
+  function putPlant(id, x, y, z, nx, ny, growth, grow = 1) {
+    const h1 = hash(id), h2 = hash(id + 0.37), h3 = hash(id + 0.71);
+    const g = growth + (h3 - 0.5) * 0.07;       // neighbours switch stage at different times
+    const stage = g < 0.14 ? 0 : g < 0.46 ? 1 : 2;
+    const m = plantMeshes[stage][(h1 * VARIANTS) | 0];
+    const i = m.count++;
+    const o = BELT_T / 2;
+    writeMatrix(m.instanceMatrix.array, i, x + nx * o, y + ny * o, z, nx, ny, h2 * 6.283,
+      Math.max(1e-4, plantHeight(growth) * (0.86 + h1 * 0.28) * grow));
+    tint.lerpColors(YOUNG, MATURE, Math.min(1, growth * 1.2)).multiplyScalar(0.85 + h2 * 0.3);
+    tint.toArray(m.instanceColor.array, i * 3);
   }
 
-  for (const pos of positions) {
-    const housing = new THREE.Mesh(
-      new THREE.BoxGeometry(panelThick, panelH, panelD),
-      housingMat,
-    );
-    housing.position.set(pos.x, MODULE_HEIGHT / 2, 0);
-    housing.castShadow = true;
-    group.add(housing);
-
-    // Build striped emissive face directly in world coordinates
-    function addFace(sign) {
-      const stripeCount = stripeColors.length;
-      const stripeH = panelH / stripeCount;
-      for (let i = 0; i < stripeCount; i++) {
-        const mat = new THREE.MeshBasicMaterial({ color: stripeColors[i] });
-        const strip = new THREE.Mesh(new THREE.PlaneGeometry(panelD, stripeH), mat);
-        // Face points ±X, so plane normal is ±X.
-        // Orient: rotate plane so its normal is along X. Default plane normal is +Z.
-        // Rotate around Y by ±π/2.
-        strip.rotation.y = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
-        // Now plane spans ±Y (height) × ±Z (width). Position stripe along Y.
-        const yCentre = MODULE_HEIGHT / 2 - panelH / 2 + stripeH / 2 + i * stripeH;
-        strip.position.set(
-          pos.x + sign * (panelThick / 2 + 0.001),
-          yCentre,
-          0,
-        );
-        group.add(strip);
+  function updatePlants(belt) {
+    const shift = Math.floor(belt), phase = belt - shift;
+    for (const st of plantMeshes) for (const m of st) m.count = 0;
+    for (const m of rootMeshes) m.count = 0;
+    for (let r = 0; r < ROWS; r++) {
+      const s = (r + phase) * PITCH, growth = (r + phase) / ROWS;
+      const p = samplePath(s, pathPoint), nx = -p.ty, ny = p.tx;
+      const enter = smooth(0, 1, r + phase);
+      for (let l = 0; l < LANES; l++) {
+        const id = (r - shift) * LANES + l, z = (l + 0.5) * LANE_W - BELT_W / 2;
+        putPlant(id, p.x, p.y, z, nx, ny, growth, enter);
+        const h = hash(id + 0.13), m = rootMeshes[(h * VARIANTS) | 0];
+        // Roots stay short where the belt runs horizontally, outside the spray chamber
+        const room = p.y > Y_TOP ? 1 : smooth(0.75, 0.1, ny);
+        const len = (0.03 + 0.11 * Math.pow(growth, 0.6) * mix(0.75, 1.1, h)) * mix(0.25, 1, room);
+        writeMatrix(m.instanceMatrix.array, m.count++, p.x - nx * BELT_T / 2, p.y - ny * BELT_T / 2, z,
+          nx, ny, h * 6.283, Math.max(1e-4, len * enter));
       }
-      // Single magenta area light per face (cheaper than one per stripe)
-      const light = new THREE.RectAreaLight(hortiLight, 6.0, panelD, panelH);
-      light.position.set(pos.x + sign * (panelThick / 2 + 0.005), MODULE_HEIGHT / 2, 0);
-      light.rotation.y = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
-      light.rotation.z = sign > 0 ? -Math.PI / 2 : Math.PI / 2;
-      group.add(light);
     }
-
-    if (pos.faces === 'right' || pos.faces === 'both') addFace(+1);
-    if (pos.faces === 'left'  || pos.faces === 'both') addFace(-1);
+    // Harvested plants: the row in the gripper and the rows in the crate
+    if (rowInGripper.on) for (let l = 0; l < LANES; l++) {
+      putPlant((ROWS - shift) * LANES + l, rowInGripper.x, rowInGripper.y, (l + 0.5) * LANE_W - BELT_W / 2, 0, 1, 1);
+    }
+    for (let c = 0; c < 3; c++) for (let l = 0; l < LANES; l++) {
+      putPlant(9000 + c * 10 + l, CRATE_X + (c - 1) * 0.13, CRATE_Y + 0.01, (l + 0.5) * LANE_W * 0.97 - BELT_W * 0.485, 0, 1, 1);
+    }
+    for (const st of plantMeshes) for (const m of st) {
+      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+    }
+    for (const m of rootMeshes) m.instanceMatrix.needsUpdate = true;
+    beltTex.offset.x = 0.5 - phase;           // planting holes sit under the plants
   }
 
-  return group;
-}
+  // -------------------------------------------------------------------------
+  // Harvest robot: planar two-link arm. One cycle = one plant row, in sync
+  // with the belt: the gripper closes exactly when a row reaches the end.
+  // -------------------------------------------------------------------------
+  const L1 = 0.68, L2 = 0.68;
+  const rowInGripper = { on: false, x: 0, y: 0 };
+  const upperArm = new THREE.Group(), foreArm = new THREE.Group(), gripper = new THREE.Group();
+  {
+    const link = (len, r0, r1) => new Merger()
+      .add(new THREE.CylinderGeometry(r1, r0, len, 20).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0))
+      .rod(r0 * 1.25, 0, 0, -0.085, 0, 0, 0.085, 24).build();
+    const joint = (r) => new Merger().rod(r, 0, 0, -0.1, 0, 0, 0.1, 24).build();
+    upperArm.position.set(ROBOT_X, SHOULDER_Y, 0);
+    upperArm.add(new THREE.Mesh(link(L1, 0.062, 0.05), whiteMat), new THREE.Mesh(joint(0.05), accentMat));
+    foreArm.position.x = L1;
+    foreArm.add(new THREE.Mesh(link(L2, 0.05, 0.034), whiteMat), new THREE.Mesh(joint(0.04), accentMat));
+    upperArm.add(foreArm);
+    const g = new Merger().rod(0.03, 0, 0, -0.07, 0, 0, 0.07, 16)
+      .box(0.03, 0.05, BELT_W, -0.045, 0, 0);
+    for (let l = 0; l <= LANES; l++) g.box(0.1, 0.012, 0.014, -0.1, -0.012, l * LANE_W * 0.98 - BELT_W * 0.49);
+    gripper.add(new THREE.Mesh(g.build(), darkMat));
+    root.add(upperArm, gripper);
+  }
+  const GRIP_DX = 0.12;                          // row position relative to the wrist
+  function updateRobot(phase) {
+    const pick = [X_OUT, Y_BELT + 0.02], drop = [CRATE_X, CRATE_Y + 0.03], lift = 0.42;
+    // lift → carry → lower → (release) → lift → return → lower onto next row
+    const carry = smooth(0.08, 0.42, phase) - smooth(0.6, 0.92, phase);
+    const high = smooth(0, 0.16, phase) * (1 - smooth(0.34, 0.5, phase))
+      + smooth(0.54, 0.68, phase) * (1 - smooth(0.84, 1, phase));
+    const x = mix(pick[0], drop[0], carry), y = mix(pick[1], drop[1], carry) + lift * high;
+    rowInGripper.on = phase < 0.52; rowInGripper.x = x; rowInGripper.y = y;
 
-// ---------------------------------------------------------------------------
-// Frame
-// ---------------------------------------------------------------------------
-function buildFrame() {
-  const group = new THREE.Group();
-  const frameMat = new THREE.MeshStandardMaterial({
-    color: 0x3a3042, metalness: 0.75, roughness: 0.45,
+    const wx = x + GRIP_DX, wy = y + 0.02;
+    gripper.position.set(wx, wy, 0);
+    const dx = wx - ROBOT_X, dy = wy - SHOULDER_Y, D = Math.min(L1 + L2 - 1e-3, Math.hypot(dx, dy));
+    const a = Math.atan2(dy, dx), b = Math.acos((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D));
+    const c = Math.acos((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2));
+    upperArm.rotation.z = a - b;                 // elbow up
+    foreArm.rotation.z = Math.PI - c;
+  }
+
+  // -------------------------------------------------------------------------
+  // Spray mist: one point cloud, animated on the GPU
+  // -------------------------------------------------------------------------
+  const PER_NOZZLE = lite ? 12 : 22;
+  const mistMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime, uLevel: { value: 1 }, uPx: { value: 1 } },
+    vertexShader: `
+      attribute vec4 seed;   // direction, start offset, angle, spread
+      uniform float uTime, uPx;
+      varying float vA;
+      void main() {
+        float u = fract(seed.y + uTime * (0.5 + 0.3 * seed.w));
+        float spread = 0.13 * u * sqrt(seed.w);
+        vec3 p = position + vec3(seed.x * (0.04 + 0.19 * (1.0 - (1.0 - u) * (1.0 - u))),
+          spread * cos(seed.z) - 0.03 * u * u, spread * sin(seed.z));
+        vA = smoothstep(0.0, 0.08, u) * (1.0 - u);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = uPx * mix(0.016, 0.1, u) / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uLevel;
+      varying float vA;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        float a = max(0.0, 1.0 - d);
+        gl_FragColor = vec4(vec3(0.62, 0.84, 1.0) * a * a * vA * uLevel * 0.95, 1.0);
+      }`,
   });
-
-  const w = MODULE_WIDTH / 2 + 0.08;
-  const d = MODULE_DEPTH / 2 + 0.08;
-  const h = MODULE_HEIGHT + 0.15;
-
-  const colGeo = new THREE.BoxGeometry(0.06, h, 0.06);
-  for (const [x, z] of [[-w,-d],[w,-d],[-w,d],[w,d]]) {
-    const c = new THREE.Mesh(colGeo, frameMat);
-    c.position.set(x, h / 2 - 0.08, z);
-    c.castShadow = true;
-    group.add(c);
-  }
-
-  for (const y of [h - 0.08, -0.05]) {
-    for (const z of [-d, d]) {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(MODULE_WIDTH + 0.16, 0.06, 0.06), frameMat);
-      r.position.set(0, y, z);
-      r.castShadow = true;
-      group.add(r);
+  {
+    const pos = [], seed = [];
+    for (const [x, y, z, d] of nozzles) for (let i = 0; i < PER_NOZZLE; i++) {
+      pos.push(x, y, z);
+      seed.push(d, Math.random(), Math.random() * 6.283, Math.random());
     }
-    for (const x of [-w, w]) {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, MODULE_DEPTH + 0.16), frameMat);
-      r.position.set(x, y, 0);
-      r.castShadow = true;
-      group.add(r);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 4));
+    const mist = new THREE.Points(g, mistMat);
+    mist.frustumCulled = false;
+    mist.renderOrder = 4;
+    root.add(mist);
+  }
+
+  // -------------------------------------------------------------------------
+  // Labels: HTML callouts with a leader line. When two would overlap, the
+  // later one in this list is hidden.
+  // -------------------------------------------------------------------------
+  const ANCHORS = {
+    seed:    { at: [X_IN + 0.3, Y_BELT + 0.05, 0], rise: 74 },
+    harvest: { at: [X_OUT + 0.5, 0.3, 0], rise: 128 },
+    led:     { at: [ledX(4), LED_Y1, BELT_W / 2 - 0.05], rise: 78 },
+    aero:    { at: [loopX(1), 1.56, 0.45], rise: 0, frontOnly: true },
+    belt:    { at: [loopX(1), HEIGHT, BELT_W / 2 - 0.1], rise: 58 },
+    tank:    { at: [loopX(3), -0.24, TANK_D / 2], rise: 0, frontOnly: true },
+  };
+  const labels = [];
+  const riseScale = getW() < 600 ? 0.55 : 1;
+  const labelLayer = document.createElement('div');
+  labelLayer.className = 'loop3d-labels';
+  for (const id of Object.keys(ANCHORS)) {
+    const def = opts.labels && opts.labels[id];
+    if (!def) continue;
+    const el = document.createElement('div');
+    el.className = 'loop3d-label';
+    const text = document.createElement('span');
+    text.textContent = def.text;
+    if (def.key) text.dataset.i18n = def.key;
+    const line = document.createElement('i');
+    el.style.setProperty('--rise', ANCHORS[id].rise * riseScale + 'px');
+    el.append(text, line);
+    labelLayer.appendChild(el);
+    labels.push({ el, text, ...ANCHORS[id], rise: ANCHORS[id].rise * riseScale, at: new THREE.Vector3(...ANCHORS[id].at) });
+  }
+  container.appendChild(labelLayer);
+  const ndc = new THREE.Vector3();
+  function updateLabels() {
+    const W = getW(), H = getH(), placed = [];
+    for (const l of labels) l.w = l.text.offsetWidth;      // read all sizes before writing styles
+    for (const l of labels) {
+      ndc.copy(l.at).project(camera);
+      const x = (ndc.x + 1) / 2 * W, y = (1 - ndc.y) / 2 * H, h = 30;
+      const top = y - l.rise - h - 4;
+      let show = ndc.z < 1 && x > 6 && x < W - 6 && top > 4 && y < H - 56 && !(l.frontOnly && camera.position.z < 1);
+      // keep the text inside the frame, the leader stays on its anchor
+      const half = l.w / 2 + 8;
+      const shift = Math.min(0, W - half - x) + Math.max(0, half - x);
+      const box = [x + shift - half, top - 6, x + shift + half, top + h + 6];
+      if (show && placed.some(p => box[0] < p[2] && box[2] > p[0] && box[1] < p[3] && box[3] > p[1])) show = false;
+      if (show) placed.push(box);
+      l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      l.text.style.setProperty('--shift', shift.toFixed(1) + 'px');
+      l.el.classList.toggle('on', show);
     }
   }
 
-  return group;
-}
+  // Optional UI hook for pages that provide a #btn-reset button
+  const btnReset = document.getElementById('btn-reset');
+  if (btnReset) btnReset.addEventListener('click', resetCamera);
 
-// ---------------------------------------------------------------------------
-// Plants — discrete pods on the belt. Pod is removed at outlet, travels back
-// conceptually (not visualised) and is re-added at intake. We fake this by
-// respawning a plant at t=0 each time it passes t=1, with a fresh seedling.
-// ---------------------------------------------------------------------------
-const LEAF_COLORS = [0xb8d945, 0x9dd25c, 0x7fc24a, 0x6fc24a, 0x55963a, 0x4fa839];
-
-// ---------------------------------------------------------------------------
-// POD COMPONENT POOLS
-// Shared geometries & materials to avoid tens of thousands of allocations
-// during scene init. Marked with userData.shared so _rebuild disposal skips
-// them. This changed the init cost of ~30k ShapeGeometry + ~23k
-// CylinderGeometry + 2k BoxGeometry allocations into ~12 total, a massive
-// improvement in scene build time and memory.
-// ---------------------------------------------------------------------------
-function _mkLeafGeo(W) {
-  // Leaf shape drawn in normalized coordinates (length = 1). Per-leaf size
-  // comes from mesh.scale so all leaves reference the same geometry.
-  const L = 1;
-  const s = new THREE.Shape();
-  s.moveTo(0, 0);
-  s.bezierCurveTo(W * 0.5, W * 0.25, W, W * 0.45, L * 0.6, W * 0.1);
-  s.bezierCurveTo(L * 0.9, W * 0.05, L, 0, L, 0);
-  s.bezierCurveTo(L * 0.9, -W * 0.05, L * 0.6, -W * 0.1, L * 0.4, -W * 0.1);
-  s.bezierCurveTo(W * 0.2, -W * 0.25, 0, -W * 0.1, 0, 0);
-  const g = new THREE.ShapeGeometry(s, 6);
-  g.userData.shared = true;
-  return g;
-}
-// 6 leaf templates with varying width-to-length ratios for organic variety.
-const _LEAF_GEOS = [
-  _mkLeafGeo(0.42), _mkLeafGeo(0.48), _mkLeafGeo(0.52),
-  _mkLeafGeo(0.56), _mkLeafGeo(0.60), _mkLeafGeo(0.46),
-];
-
-const _POD_TRAY_GEO = new THREE.BoxGeometry(0.045, 0.028, 0.14);
-_POD_TRAY_GEO.userData.shared = true;
-
-const _POD_TRAY_MAT = new THREE.MeshStandardMaterial({
-  color: 0x3a3040, metalness: 0.55, roughness: 0.4,
-});
-_POD_TRAY_MAT.userData.shared = true;
-
-const _POD_ROOT_MAT = new THREE.MeshStandardMaterial({ color: 0xf0e2c0, roughness: 0.95 });
-_POD_ROOT_MAT.userData.shared = true;
-
-// Root: unit-length cylinder; meshes scale on Y to desired root length.
-const _POD_ROOT_GEO = new THREE.CylinderGeometry(0.0008, 0.0018, 1.0, 4);
-_POD_ROOT_GEO.userData.shared = true;
-
-const _POD_STEM_GEO = new THREE.CylinderGeometry(0.003, 0.004, 0.015, 6);
-_POD_STEM_GEO.userData.shared = true;
-
-function buildPod(stage) {
-  const group = new THREE.Group();
-
-  // Pod / tray — grey box, shared geometry + material across all pods
-  const pod = new THREE.Mesh(_POD_TRAY_GEO, _POD_TRAY_MAT);
-  pod.castShadow = true;
-  group.add(pod);
-
-  // --- Leaves ---------------------------------------------------------------
-  // Per-pod material (colour depends on stage), but geometry is pooled.
-  const leafColor = new THREE.Color().lerpColors(
-    new THREE.Color(0xb8d945),   // young lime
-    new THREE.Color(0x3f8f2a),   // mature deep green
-    Math.min(1, stage * 1.15),
-  );
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: leafColor,
-    roughness: 0.6, metalness: 0.0,
-    side: THREE.DoubleSide,
-  });
-
-  const leafSize  = 0.026 + Math.pow(stage, 0.7) * 0.14;
-  const leafCount = 8 + Math.floor(Math.pow(stage, 0.6) * 18);
-
-  for (let i = 0; i < leafCount; i++) {
-    // Pick a random leaf template from the pool
-    const geo  = _LEAF_GEOS[(Math.random() * _LEAF_GEOS.length) | 0];
-    const leaf = new THREE.Mesh(geo, leafMat);
-
-    // Size variation via scale (geometry is normalised to length 1)
-    const s = leafSize * (0.8 + Math.random() * 0.4);
-    leaf.scale.set(s, s, 1);
-
-    // Orientation around pod's outward (+X) axis
-    const azimuth = (i / leafCount) * Math.PI * 2 + Math.random() * 0.4;
-    const tiltOut = Math.PI * 0.15 + Math.random() * Math.PI * 0.3;
-
-    const baseR = 0.022;
-    leaf.position.set(
-      baseR + Math.random() * 0.005,
-      Math.sin(azimuth) * baseR * 0.5,
-      Math.cos(azimuth) * baseR * 0.5,
-    );
-    leaf.rotation.order = 'YXZ';
-    leaf.rotation.x = azimuth;
-    leaf.rotation.z = -Math.PI / 2 + tiltOut;
-    leaf.rotation.y = (Math.random() - 0.5) * 0.5;
-
-    // Leaves skip shadows — at typical viewing distance individual leaf
-    // shadows aren't distinguishable and rendering tens of thousands of
-    // shadow-casters is a major perf hit. Pod trays still cast shadows.
-    group.add(leaf);
+  // -------------------------------------------------------------------------
+  // Post-processing: antialiasing and a soft glow around the LED bars
+  // -------------------------------------------------------------------------
+  let composer = null, bloom = null;
+  if (!lite) {
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.addPass(new RenderPass(scene, camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(getW(), getH()), 0.22, 0.45, 1.0);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+  }
+  function resize() {
+    const w = getW(), h = getH();
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(w, h);
+    if (composer) { composer.setPixelRatio(pixelRatio); composer.setSize(w, h); }
+    mistMat.uniforms.uPx.value = h * pixelRatio / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    if (!touched) resetCamera();
   }
 
-  // Central bud/stem — shared geometry
-  if (stage < 0.25) {
-    const stem = new THREE.Mesh(_POD_STEM_GEO, leafMat);
-    stem.position.set(0.022, 0, 0);
-    stem.rotation.z = -Math.PI / 2;
-    group.add(stem);
+  // Slow device: lower the resolution step by step, then drop the glow
+  let slowFrames = 0, frames = 0;
+  function adaptQuality(rawDt) {
+    if (rawDt > 0.25) return;                    // tab switch or similar
+    frames++;
+    if (rawDt > 1 / 34) slowFrames++;
+    if (frames < 90) return;
+    if (slowFrames > 55) {
+      if (pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); resize(); }
+      else if (bloom && bloom.enabled) bloom.enabled = false;
+    }
+    frames = slowFrames = 0;
   }
 
-  // --- Roots (-X into spray chamber) — shared geometry + material ----------
-  const rootCount  = 5 + Math.floor(Math.pow(stage, 0.8) * 12);
-  const rootMaxLen = 0.04 + stage * 0.11;
-  for (let i = 0; i < rootCount; i++) {
-    const len  = rootMaxLen * (0.5 + Math.random() * 0.5);
-    const root = new THREE.Mesh(_POD_ROOT_GEO, _POD_ROOT_MAT);
-    root.scale.set(1, len, 1);            // unit geo scaled to desired length
-    root.rotation.z = Math.PI / 2;        // orient along -X
-    root.position.set(
-      -len / 2 - 0.014,
-      (Math.random() - 0.5) * 0.018,
-      (Math.random() - 0.5) * 0.06,
-    );
-    root.rotation.y = (Math.random() - 0.5) * 0.7;
-    root.rotation.x = (Math.random() - 0.5) * 0.5;
-    group.add(root);
+  // -------------------------------------------------------------------------
+  // Animation loop
+  // -------------------------------------------------------------------------
+  let rafId = 0, last = 0, running = false;
+  function frame(now) {
+    rafId = requestAnimationFrame(frame);
+    const rawDt = last ? (now - last) / 1000 : 0;
+    last = now;
+    adaptQuality(rawDt);
+    const dt = Math.min(rawDt, 0.1);             // no jump after a pause
+    time += dt;
+    uTime.value = time;
+    updateOrbit(dt);
+
+    const belt = time / CYCLE;                   // in rows
+    updateRobot(belt % 1);
+    updatePlants(belt);
+    // Interval spraying: 2.5 s on, 2 s off
+    const c = time % 4.5;
+    mistMat.uniforms.uLevel.value = 0.12 + 0.88 * smooth(0, 0.5, c) * (1 - smooth(2.3, 3.1, c));
+
+    controls.update();
+    if (composer) composer.render(); else renderer.render(scene, camera);
+    updateLabels();
   }
+  function start() { if (!running) { running = true; last = 0; rafId = requestAnimationFrame(frame); } }
+  function stop()  { running = false; cancelAnimationFrame(rafId); }
 
-  return group;
-}
+  resize();
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(container);
+  start();
 
-// Per belt position we place a ROW of pods across the belt width (Z axis).
-// PODS_PER_ROW = number of individual plant positions across the belt.
-const PODS_PER_ROW = 7;
+  // Pause when the container is out of the viewport
+  const visObserver = pauseWhenHidden
+    ? new IntersectionObserver((e) => { if (e[e.length - 1].isIntersecting) start(); else stop(); }, { threshold: 0.01 })
+    : null;
+  if (visObserver) visObserver.observe(container);
 
-function buildPodRow(stage) {
-  const group = new THREE.Group();
-  const zSpacing = MODULE_DEPTH * 0.88 / PODS_PER_ROW;
-  const z0 = -MODULE_DEPTH * 0.88 / 2 + zSpacing / 2;
-  for (let i = 0; i < PODS_PER_ROW; i++) {
-    // tiny stagger in stage for organic look
-    const localStage = Math.max(0.02, Math.min(1, stage + (Math.random() - 0.5) * 0.04));
-    const pod = buildPod(localStage);
-    pod.position.z = z0 + i * zSpacing;
-    group.add(pod);
-  }
-  return group;
-}
-
-// Module-level scratch vectors for Pod.update() — reused every frame across
-// all 280 pods to avoid ~1,400 Vector3 allocations per second.
-const _Z_AXIS = new THREE.Vector3(0, 0, 1);
-const _podSX  = new THREE.Vector3();
-const _podSY  = new THREE.Vector3();
-const _podSZ  = new THREE.Vector3();
-const _podM   = new THREE.Matrix4();
-
-class Pod {
-  constructor(offset) {
-    this.offset = offset;
-    this.prevWrap = -1;
-    this.group  = new THREE.Group();
-    this.inner  = null;
-    this._rebuild(offset);
-  }
-  _rebuild(stage) {
-    if (this.inner) {
-      this.group.remove(this.inner);
-      // Only dispose NON-shared resources — the leaf/root/tray geometries and
-      // tray/root materials are pooled across all pods and must persist.
-      // Only the per-pod stage-coloured leafMat is disposed here.
-      this.inner.traverse(o => {
-        if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
-        if (o.material && !o.material.userData.shared) {
-          if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-          else o.material.dispose();
-        }
+  return {
+    renderer, scene, camera, controls,
+    dispose() {
+      stop();
+      resizeObserver.disconnect();
+      if (visObserver) visObserver.disconnect();
+      if (btnReset) btnReset.removeEventListener('click', resetCamera);
+      controls.dispose();
+      scene.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+        if (o.isInstancedMesh) o.dispose();
       });
-    }
-    this.inner = buildPodRow(stage);
-    this.group.add(this.inner);
-    this.stage = stage;
-  }
-  update(baseT) {
-    const raw = baseT + this.offset;
-    const wrap = Math.floor(raw);
-    const t = raw - wrap;
-    if (wrap !== this.prevWrap) {
-      this.prevWrap = wrap;
-      this._rebuild(Math.max(0.02, t));
-    } else if (Math.abs(t - this.stage) > 0.1) {
-      this._rebuild(t);
-    }
-
-    // sampleBelt returns a SHARED object — don't hold references, copy only.
-    const r = sampleBelt(t);
-    this.group.position.copy(r.pos);
-
-    // Build an orthonormal basis where:
-    //   local X = outward (where plants face)
-    //   local Z = belt width (always world Z, since belt lies in X–Y plane)
-    //   local Y = z × x  (along belt flow direction)
-    // Uses module-level scratch vectors to avoid any per-frame allocations —
-    // this runs 280× per frame at 60fps (= 16,800 calls/s).
-    _podSX.copy(r.outward).normalize();
-    const dotXZ = _podSX.dot(_Z_AXIS);
-    _podSZ.copy(_Z_AXIS).addScaledVector(_podSX, -dotXZ);
-    if (_podSZ.lengthSq() < 1e-6) _podSZ.set(0, 0, 1);
-    _podSZ.normalize();
-    _podSY.crossVectors(_podSZ, _podSX);
-    _podM.makeBasis(_podSX, _podSY, _podSZ);
-    this.group.quaternion.setFromRotationMatrix(_podM);
-  }
+      scene.background.dispose();
+      scene.environment.dispose();
+      if (composer) composer.dispose();
+      renderer.dispose();
+      canvas.remove();
+      labelLayer.remove();
+    },
+  };
 }
-
-// ---------------------------------------------------------------------------
-// Intake / outlet indicators (floor-level markers + labels)
-// ---------------------------------------------------------------------------
-function buildEndMarkers() {
-  const group = new THREE.Group();
-  const greenMat = new THREE.MeshBasicMaterial({ color: 0xb8d945 });
-  const orangeMat = new THREE.MeshBasicMaterial({ color: 0xff8a3d });
-
-  // Intake marker (left)
-  const intake = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.008, 8, 24), greenMat);
-  intake.position.set(-MODULE_WIDTH / 2 - 0.3, 0.01, 0);
-  intake.rotation.x = Math.PI / 2;
-  group.add(intake);
-
-  // Outlet marker (right)
-  const outlet = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.008, 8, 24), orangeMat);
-  outlet.position.set(MODULE_WIDTH / 2 + 0.3, 0.01, 0);
-  outlet.rotation.x = Math.PI / 2;
-  group.add(outlet);
-
-  return group;
-}
-
-// ---------------------------------------------------------------------------
-// Harvest robot — a pick-and-place delta-style arm at the right end.
-// Suggests automated harvesting of pods as they exit the module.
-// ---------------------------------------------------------------------------
-let harvestArmJoint1, harvestArmJoint2, harvestGripper, harvestBase;
-
-function buildHarvestRobot() {
-  const group = new THREE.Group();
-  const baseX = MODULE_WIDTH / 2 + 0.55;   // just right of outlet
-
-  const steelMat = new THREE.MeshStandardMaterial({
-    color: 0x9aa0b0, metalness: 0.9, roughness: 0.3,
-  });
-  const darkMat = new THREE.MeshStandardMaterial({
-    color: 0x221a2c, metalness: 0.8, roughness: 0.35,
-  });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: 0xff8a3d, metalness: 0.4, roughness: 0.5,
-    emissive: 0x3a1a05, emissiveIntensity: 0.3,
-  });
-
-  // Pedestal base (floor-mounted column)
-  const pedestal = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.12, 0.15, 0.9, 16),
-    darkMat,
-  );
-  pedestal.position.set(baseX, 0.45, 0);
-  pedestal.castShadow = true;
-  group.add(pedestal);
-
-  // Top cap with rotary joint
-  const cap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.1, 0.1, 0.06, 16),
-    steelMat,
-  );
-  cap.position.set(baseX, 0.93, 0);
-  cap.castShadow = true;
-  group.add(cap);
-
-  // Shoulder (rotates horizontally) — base pivot
-  harvestBase = new THREE.Group();
-  harvestBase.position.set(baseX, 1.0, 0);
-  group.add(harvestBase);
-
-  // Upper arm (horizontal segment) — pivots at base, extends toward belt
-  harvestArmJoint1 = new THREE.Group();
-  harvestBase.add(harvestArmJoint1);
-  const upperArm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.55, 0.08, 0.09),
-    steelMat,
-  );
-  upperArm.position.set(-0.275, 0, 0);
-  upperArm.castShadow = true;
-  harvestArmJoint1.add(upperArm);
-  // Elbow marker
-  const elbow = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.05, 0.1, 12),
-    accentMat,
-  );
-  elbow.position.set(-0.55, 0, 0);
-  elbow.rotation.x = Math.PI / 2;
-  harvestArmJoint1.add(elbow);
-
-  // Lower arm — pivots at elbow
-  harvestArmJoint2 = new THREE.Group();
-  harvestArmJoint2.position.set(-0.55, 0, 0);
-  harvestArmJoint1.add(harvestArmJoint2);
-  const lowerArm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.45, 0.06, 0.07),
-    steelMat,
-  );
-  lowerArm.position.set(-0.225, 0, 0);
-  lowerArm.castShadow = true;
-  harvestArmJoint2.add(lowerArm);
-
-  // Gripper — end effector with two claws
-  harvestGripper = new THREE.Group();
-  harvestGripper.position.set(-0.45, 0, 0);
-  harvestArmJoint2.add(harvestGripper);
-
-  const gripperHousing = new THREE.Mesh(
-    new THREE.BoxGeometry(0.07, 0.12, 0.12),
-    darkMat,
-  );
-  harvestGripper.add(gripperHousing);
-  // Accent LED on gripper
-  const gripperLed = new THREE.Mesh(
-    new THREE.SphereGeometry(0.012, 8, 6),
-    new THREE.MeshBasicMaterial({ color: 0xff8a3d }),
-  );
-  gripperLed.position.set(0, 0.075, 0);
-  harvestGripper.add(gripperLed);
-  // Two claws (thin boxes pointing down)
-  for (const zSide of [-1, +1]) {
-    const claw = new THREE.Mesh(
-      new THREE.BoxGeometry(0.025, 0.08, 0.012),
-      steelMat,
-    );
-    claw.position.set(0, -0.09, zSide * 0.035);
-    harvestGripper.add(claw);
-  }
-
-  // Collection bin (floor-level, right of robot)
-  const bin = new THREE.Mesh(
-    new THREE.BoxGeometry(0.45, 0.3, 0.7),
-    darkMat,
-  );
-  bin.position.set(baseX + 0.4, 0.15, 0);
-  bin.castShadow = true;
-  bin.receiveShadow = true;
-  group.add(bin);
-  // Accent strip on bin
-  const binAccent = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.02, 0.72),
-    accentMat,
-  );
-  binAccent.position.set(baseX + 0.4, 0.31, 0);
-  group.add(binAccent);
-
-  return group;
-}
-
-function animateHarvestRobot(t) {
-  if (!harvestBase) return;
-  // Simple pick-and-place cycle: 4s period
-  const cycle = (t * 0.25) % 1;   // 0..1 every 4s
-
-  // Phase 1 (0.0 - 0.35): move over belt to pick
-  // Phase 2 (0.35 - 0.5):  descend & close
-  // Phase 3 (0.5 - 0.85):  move to bin
-  // Phase 4 (0.85 - 1.0):  release & return
-
-  let shoulderRot, elbowRot, baseRot;
-  if (cycle < 0.35) {
-    // Over belt: shoulder ~0, elbow ~0 (arm extended left toward belt)
-    const u = cycle / 0.35;
-    baseRot = 0;             // face belt
-    shoulderRot = 0;         // horizontal
-    elbowRot = 0;            // straight
-  } else if (cycle < 0.5) {
-    // Descend: tilt lower arm down to touch belt
-    const u = (cycle - 0.35) / 0.15;
-    baseRot = 0;
-    shoulderRot = -0.2 * u;
-    elbowRot = 0.4 * u;
-  } else if (cycle < 0.85) {
-    // Move to bin: rotate base to point right, lift up
-    const u = (cycle - 0.5) / 0.35;
-    baseRot = Math.PI * u * 0.5;   // rotate to +X side (bin)
-    shoulderRot = -0.2 + 0.2 * u;
-    elbowRot = 0.4 - 0.4 * u;
-  } else {
-    // Return to belt side
-    const u = (cycle - 0.85) / 0.15;
-    baseRot = Math.PI * 0.5 * (1 - u);
-    shoulderRot = 0;
-    elbowRot = 0;
-  }
-
-  harvestBase.rotation.y = baseRot;
-  harvestArmJoint1.rotation.z = shoulderRot;
-  harvestArmJoint2.rotation.z = elbowRot;
-}
-
-// ---------------------------------------------------------------------------
-// Water sump / reservoir — sealed enclosure under the module catches spray
-// runoff and cycles it back to the manifolds. Shown with return pipes.
-// ---------------------------------------------------------------------------
-function buildSump() {
-  const group = new THREE.Group();
-
-  const shellMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2433, metalness: 0.55, roughness: 0.5,
-  });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: 0x1f1a28, metalness: 0.7, roughness: 0.4,
-  });
-  const pipeMat = new THREE.MeshStandardMaterial({
-    color: 0xc8ccd2, metalness: 0.9, roughness: 0.25,
-  });
-  const waterMat = new THREE.MeshPhysicalMaterial({
-    color: 0x5ba8d6, metalness: 0.0, roughness: 0.1,
-    transmission: 0.7, thickness: 0.05, ior: 1.33,
-    transparent: true, opacity: 0.7,
-  });
-
-  const sumpW = MODULE_WIDTH + 0.24;
-  const sumpD = MODULE_DEPTH + 0.24;
-  const sumpH = 0.45;
-  const sumpTop = -0.02;
-  const sumpY = sumpTop - sumpH / 2;
-
-  // Main shell (closed box)
-  const shell = new THREE.Mesh(
-    new THREE.BoxGeometry(sumpW, sumpH, sumpD),
-    shellMat,
-  );
-  shell.position.set(0, sumpY, 0);
-  shell.castShadow = true;
-  shell.receiveShadow = true;
-  group.add(shell);
-
-  // Top accent strip (seam)
-  const strip = new THREE.Mesh(
-    new THREE.BoxGeometry(sumpW + 0.01, 0.025, sumpD + 0.01),
-    accentMat,
-  );
-  strip.position.set(0, sumpTop - 0.012, 0);
-  group.add(strip);
-
-  // Water level visible through a thin strip of transparent window on front face
-  const window = new THREE.Mesh(
-    new THREE.BoxGeometry(sumpW * 0.5, 0.1, 0.005),
-    waterMat,
-  );
-  window.position.set(0, sumpY + 0.02, sumpD / 2 + 0.001);
-  group.add(window);
-
-  // Pump/filter unit — front-mounted box
-  const pump = new THREE.Mesh(
-    new THREE.BoxGeometry(0.3, 0.22, 0.15),
-    accentMat,
-  );
-  pump.position.set(-MODULE_WIDTH / 2 + 0.2, sumpY + 0.05, sumpD / 2 + 0.07);
-  pump.castShadow = true;
-  group.add(pump);
-  // Pump status LED
-  const pumpLed = new THREE.Mesh(
-    new THREE.SphereGeometry(0.012, 8, 6),
-    new THREE.MeshBasicMaterial({ color: 0xff3fc8 }),
-  );
-  pumpLed.position.set(-MODULE_WIDTH / 2 + 0.32, sumpY + 0.12, sumpD / 2 + 0.15);
-  group.add(pumpLed);
-
-  // Return pipes — one per loop, going from the sump up through the frame to
-  // each manifold's top. Run along -Z side so the front view stays clean.
-  const zSide = -MODULE_DEPTH / 2 - 0.06;
-  for (let i = 0; i < NUM_LOOPS; i++) {
-    const cx = loopCX(i);
-    // Vertical riser
-    const riser = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, MODULE_HEIGHT + 0.2, 12),
-      pipeMat,
-    );
-    riser.position.set(cx, MODULE_HEIGHT / 2 + 0.05, zSide);
-    riser.castShadow = true;
-    group.add(riser);
-
-    // Small T-fitting at top where it enters the manifold
-    const fitting = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.025, 0.025, 0.05, 12),
-      pipeMat,
-    );
-    fitting.position.set(cx, MODULE_HEIGHT + 0.12, zSide);
-    group.add(fitting);
-
-    // Horizontal connector going from riser to manifold (along Z)
-    const connector = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.015, 0.015, Math.abs(zSide), 12),
-      pipeMat,
-    );
-    connector.rotation.x = Math.PI / 2;
-    connector.position.set(cx, MODULE_HEIGHT + 0.08, zSide / 2);
-    group.add(connector);
-
-    // Small drip return at bottom (connecting sump top to floor of loop area)
-    const drip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.012, 0.012, 0.08, 10),
-      pipeMat,
-    );
-    drip.position.set(cx, sumpTop + 0.04, 0);
-    group.add(drip);
-  }
-
-  return group;
-}
-
-
-const root = new THREE.Group();
-scene.add(root);
-
-root.add(buildFrame());
-root.add(buildSump());
-root.add(buildPulleys());
-root.add(buildBelt());
-const aeroGroup = buildAeroponics();
-root.add(aeroGroup);
-root.add(buildLEDs());
-root.add(buildEndMarkers());
-const harvestRobot = buildHarvestRobot();
-root.add(harvestRobot);
-
-// ---------------------------------------------------------------------------
-// 3D LABELS — sprite-based callouts at key module components.
-// Labels always face the camera (billboard behaviour) and render on top so they
-// stay legible through the mesh geometry.
-// ---------------------------------------------------------------------------
-function makeLabelSprite(text) {
-  const fontSize = 40;
-  const padding = 20;
-  const dotSize = 8;
-  const fontFamily = "600 " + fontSize + "px 'Segoe UI', system-ui, -apple-system, sans-serif";
-
-  // Measure on a scratch context
-  const measure = document.createElement('canvas').getContext('2d');
-  measure.font = fontFamily;
-  const textW = Math.ceil(measure.measureText(text).width);
-  const dotSpace = dotSize * 2 + 12;
-
-  const w = textW + dotSpace + padding * 2;
-  const h = fontSize + padding;
-
-  // Draw at 2× for crispness
-  const scale = 2;
-  const canvas = document.createElement('canvas');
-  canvas.width  = w * scale;
-  canvas.height = h * scale;
-  const ctx = canvas.getContext('2d');
-  ctx.scale(scale, scale);
-
-  // Rounded rect (manual, for broad compatibility)
-  const r = 10;
-  ctx.fillStyle   = 'rgba(8, 13, 10, 0.88)';
-  ctx.strokeStyle = '#00c853';
-  ctx.lineWidth   = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(r, 0);
-  ctx.lineTo(w - r, 0);
-  ctx.quadraticCurveTo(w, 0, w, r);
-  ctx.lineTo(w, h - r);
-  ctx.quadraticCurveTo(w, h, w - r, h);
-  ctx.lineTo(r, h);
-  ctx.quadraticCurveTo(0, h, 0, h - r);
-  ctx.lineTo(0, r);
-  ctx.quadraticCurveTo(0, 0, r, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Accent dot
-  ctx.fillStyle = '#00c853';
-  ctx.beginPath();
-  ctx.arc(padding + dotSize, h / 2, dotSize, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Text
-  ctx.fillStyle = '#e8f5e9';
-  ctx.font = fontFamily;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, padding + dotSpace, h / 2);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-
-  const mat = new THREE.SpriteMaterial({
-    map: tex,
-    transparent: true,
-    depthTest:  false,   // always visible over geometry
-    depthWrite: false,
-  });
-  const sprite = new THREE.Sprite(mat);
-  sprite.renderOrder = 999;
-
-  // World size: aim for ~18 cm label height, aspect-correct width
-  const labelHeight = 0.18;
-  const aspect = w / h;
-  sprite.scale.set(labelHeight * aspect, labelHeight, 1);
-
-  return sprite;
-}
-
-const labelsGroup = new THREE.Group();
-labelsGroup.name = 'labels';
-
-// Seed Area — above intake stub, left side, low
-const seedLabel = makeLabelSprite('Seed Area');
-seedLabel.position.set(-MODULE_WIDTH / 2 - 0.55, 0.55, 0);
-labelsGroup.add(seedLabel);
-
-// Aeroponics — mid-left, above loop spray chambers
-const aeroLabel = makeLabelSprite('Aeroponics');
-aeroLabel.position.set(-MODULE_WIDTH / 4, MODULE_HEIGHT / 2 + 0.25, 0);
-labelsGroup.add(aeroLabel);
-
-// LED Lighting — above top, between loops
-const ledLabel = makeLabelSprite('LED Lighting');
-ledLabel.position.set(MODULE_WIDTH / 4, MODULE_HEIGHT + 0.35, 0);
-labelsGroup.add(ledLabel);
-
-// Harvest Area — above robot arm, right side
-const harvestLabel = makeLabelSprite('Harvest Area');
-harvestLabel.position.set(MODULE_WIDTH / 2 + 0.75, 1.85, 0);
-labelsGroup.add(harvestLabel);
-
-scene.add(labelsGroup);
-
-// Pods evenly spaced along entire path
-const POD_COUNT = 280;
-const pods = [];
-for (let i = 0; i < POD_COUNT; i++) {
-  const p = new Pod(i / POD_COUNT);
-  pods.push(p);
-  root.add(p.group);
-}
-
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// Optional UI hooks — only active if the page provides #btn-auto / #btn-reset
-// (Fullscreen demo HTML has them; embedded mode typically doesn't)
-// ---------------------------------------------------------------------------
-const btnAuto = document.getElementById('btn-auto');
-const btnReset = document.getElementById('btn-reset');
-if (btnAuto) {
-  btnAuto.addEventListener('click', () => {
-    controls.autoRotate = !controls.autoRotate;
-    btnAuto.classList.toggle('active', controls.autoRotate);
-  });
-  btnAuto.classList.toggle('active', controls.autoRotate);
-}
-if (btnReset) {
-  btnReset.addEventListener('click', () => {
-    camera.position.set(3.5, 2.2, 5.0);
-    controls.target.set(0, MODULE_HEIGHT / 2, 0);
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Post-processing: subtle bloom on LED faces
-// ---------------------------------------------------------------------------
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(
-  new THREE.Vector2(getW(), getH()),
-  0.25,   // strength
-  0.5,    // radius
-  0.8,    // threshold
-);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-
-// ---------------------------------------------------------------------------
-// Animation loop
-// ---------------------------------------------------------------------------
-const clock = new THREE.Clock();
-let baseT = 0;
-const SPEED = 0.004;    // positive — pods advance left→right along the serpentine belt
-let rafId = 0;
-
-function animate() {
-  const dt = clock.getDelta();
-  const t  = clock.getElapsedTime();
-  currentSceneTime = t;
-  updateOrbit(dt, t);
-  baseT = (baseT + dt * SPEED) % 1;
-  for (const p of pods) p.update(baseT);
-
-  // Animate mist particles: drift outward from nozzle along ±X, fade out,
-  // then respawn near the nozzle. Interval-based: spray pulses on/off.
-  // Cycle: 2.5s ON, 2.0s OFF (4.5s total per cycle).
-  const SPRAY_CYCLE = 4.5;
-  const SPRAY_ON = 2.5;
-  const cycleT = t % SPRAY_CYCLE;
-  let sprayLevel = 0;
-  if (cycleT < SPRAY_ON) {
-    const u = cycleT / SPRAY_ON;                // 0..1 within active window
-    sprayLevel = Math.min(1, Math.sin(u * Math.PI) * 1.6);  // ramp up, hold, ramp down
-  }
-
-  const mist = aeroGroup.userData.mistParticles;
-  if (mist) {
-    for (const pt of mist) {
-      if (sprayLevel > 0) {
-        pt.userData.u += dt * pt.userData.speed;
-        if (pt.userData.u > 1) pt.userData.u -= 1;
-      }
-      const u = pt.userData.u;
-      const travel = pt.userData.travel;
-      pt.position.x = pt.userData.cx + pt.userData.dir * (0.05 + u * travel);
-      pt.position.y = pt.userData.y0 + Math.sin(t * 1.5 + pt.userData.jitter) * 0.008;
-      pt.position.z = pt.userData.z0 + Math.cos(t * 1.2 + pt.userData.jitter) * 0.012;
-      const fade = Math.sin(u * Math.PI);
-      pt.material.opacity = (0.25 + fade * 0.75) * sprayLevel;
-      pt.visible = sprayLevel > 0.02;
-      const s = (1 + u * 1.2) * (0.6 + 0.4 * sprayLevel);
-      pt.scale.setScalar(s);
-    }
-  }
-
-  // Modulate spray cone opacity in sync with the pulse
-  const cones = aeroGroup.userData.sprayCones;
-  if (cones) {
-    for (const cone of cones) {
-      cone.material.opacity = cone.userData.baseOpacity * sprayLevel;
-      cone.visible = sprayLevel > 0.02;
-    }
-  }
-
-  // Animate harvest robot arm
-  animateHarvestRobot(t);
-
-  controls.update();
-  composer.render();
-  rafId = requestAnimationFrame(animate);
-}
-rafId = requestAnimationFrame(animate);
-
-// ---------------------------------------------------------------------------
-// Resize — observe container (not window) so it reflows inside any layout
-// ---------------------------------------------------------------------------
-const resizeObserver = new ResizeObserver(() => {
-  const w = getW(), h = getH();
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  composer.setSize(w, h);
-  bloom.setSize(w, h);
-});
-resizeObserver.observe(container);
-
-// Pause rendering when the container is out of the viewport — saves battery/CPU
-// for other sections of the page.
-let isPaused = false;
-const visObserver = pauseWhenHidden
-  ? new IntersectionObserver((entries) => {
-      const visible = entries[0].isIntersecting;
-      if (visible && isPaused) {
-        isPaused = false;
-        clock.start();
-        rafId = requestAnimationFrame(animate);
-      } else if (!visible && !isPaused) {
-        isPaused = true;
-        cancelAnimationFrame(rafId);
-        clock.stop();
-      }
-    }, { threshold: 0.01 })
-  : null;
-if (visObserver) visObserver.observe(container);
-
-// ---------------------------------------------------------------------------
-// Cleanup handle — call dispose() to fully tear down (optional)
-// ---------------------------------------------------------------------------
-return {
-  renderer,
-  scene,
-  camera,
-  controls,
-  dispose() {
-    cancelAnimationFrame(rafId);
-    resizeObserver.disconnect();
-    if (visObserver) visObserver.disconnect();
-    controls.dispose();
-    renderer.dispose();
-    scene.traverse(obj => {
-      if (obj.geometry) obj.geometry.dispose();
-      if (obj.material) {
-        if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
-        else obj.material.dispose();
-      }
-    });
-    if (renderer.domElement.parentNode === container) {
-      container.removeChild(renderer.domElement);
-    }
-  },
-};
-
-} // end initLoop3D

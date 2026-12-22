@@ -729,7 +729,7 @@ section { padding: 100px 24px; }
   margin: 0 auto 48px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
-  background: #05030a;
+  background: #0b0f0d;
   overflow: hidden;
 }
 .loop3d-container::before {
@@ -763,10 +763,24 @@ section { padding: 100px 24px; }
   0%, 100% { box-shadow: 0 2px 12px rgba(0, 200, 83, 0.08); border-color: rgba(0, 200, 83, 0.35); }
   50%      { box-shadow: 0 2px 18px rgba(0, 200, 83, 0.22); border-color: rgba(0, 200, 83, 0.6); }
 }
+.loop3d-labels { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.loop3d-label { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity 0.35s ease; will-change: transform; }
+.loop3d-label.on { opacity: 1; }
+.loop3d-label::before {
+  content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px;
+  border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(0, 200, 83, 0.55);
+}
+.loop3d-label i { position: absolute; left: -0.5px; bottom: 4px; height: var(--rise, 0px); width: 1px; background: rgba(255, 255, 255, 0.6); }
+.loop3d-label span {
+  position: absolute; left: 0; bottom: calc(var(--rise, 0px) + 8px); transform: translateX(calc(-50% + var(--shift, 0px)));
+  padding: 5px 11px; border-radius: 14px; white-space: nowrap;
+  font-size: 0.8125rem; font-weight: 600; line-height: 1.4; color: var(--text);
+  background: rgba(8, 13, 10, 0.8); border: 1px solid rgba(255, 255, 255, 0.16);
+}
 .loop3d-loading {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  background: #05030a;
+  background: #0b0f0d;
   z-index: 10;
   transition: opacity 0.6s ease;
 }
@@ -780,6 +794,7 @@ section { padding: 100px 24px; }
 @keyframes loop3d-spin { to { transform: rotate(360deg); } }
 @media (max-width: 768px) {
   .loop3d-container { height: 60vh; min-height: 400px; }
+  .loop3d-label span { font-size: 0.75rem; padding: 3px 8px; }
 }
 </style>
 </head>
@@ -1409,7 +1424,7 @@ const LANG = {
     "photo.render2.title": "Inside the Farm", "photo.render2.desc": "Continuous moving loop modules with optimised LED lighting for maximum growth",
     "photo.render3.title": "Module Detail", "photo.render3.desc": "Close-up view of the patented loop system with continuous moving conveyor belt",
     "loop.seeds": "Seeds /", "loop.seeds2": "Seedlings", "loop.harvest": "Harvest /", "loop.harvest2": "next process step", "loop.height": "Up to 12 m", "loop.led": "LED Lighting", "loop.hint": "Click & drag to rotate \u00b7 Pinch or Ctrl + scroll to zoom",
-    "loop.aeroponics": "Aeroponics", "loop.reservoir": "Nutrient Reservoir", "loop.belt": "Conveyor Belt",
+    "loop.aeroponics": "Aeroponics", "loop.reservoir": "Nutrient Reservoir", "loop.belt": "Conveyor Belt", "loop.seedArea": "Seedlings", "loop.harvestArea": "Harvest",
     "adv.label": "Why OrbiFarm®", "adv.title": "Plant Factory, Pharma-ready",
     "adv.subtitle": "A full-scale TCEA platform that combines grow experience, automation know-how and bioprocess technology. It builds on a decade of experience in indoor farming and delivers unmatched unit economics.",
     "adv.card1.title": "Factory, Not Farm", "adv.card1.desc": "Designed as a continuous industrial process with conveyor logic, automation and QA gates. Not a greenhouse with sensors.",
@@ -1468,7 +1483,7 @@ const LANG = {
     "photo.render2.title": "Im Inneren der Farm", "photo.render2.desc": "Kontinuierlich bewegende Loop-Module mit optimierter LED-Beleuchtung f\u00fcr maximales Wachstum",
     "photo.render3.title": "Modul-Detail", "photo.render3.desc": "Nahaufnahme des patentierten Loop-Systems mit kontinuierlich bewegendem F\u00f6rderband",
     "loop.seeds": "Saatgut /", "loop.seeds2": "Setzlinge", "loop.harvest": "Ernte /", "loop.harvest2": "n\u00e4chster Prozessschritt", "loop.height": "Bis zu 12 m", "loop.led": "LED-Beleuchtung", "loop.hint": "Klicken & ziehen zum Drehen \u00b7 Pinch oder Strg + Scrollen zum Zoomen",
-    "loop.aeroponics": "Aeroponik", "loop.reservoir": "N\u00e4hrstoffreservoir", "loop.belt": "F\u00f6rderband",
+    "loop.aeroponics": "Aeroponik", "loop.reservoir": "N\u00e4hrstoffreservoir", "loop.belt": "F\u00f6rderband", "loop.seedArea": "Setzlinge", "loop.harvestArea": "Ernte",
     "adv.label": "Warum OrbiFarm®", "adv.title": "Plant Factory, Pharma-ready",
     "adv.subtitle": "Eine Plattform für vollständig kontrollierte Pflanzenproduktion, die Anbauerfahrung, Automatisierungs-Know-how und Bioprocess-Technologie vereint. Sie baut auf einem Jahrzehnt Erfahrung im Indoor Farming auf und liefert unerreichte Wirtschaftlichkeit.",
     "adv.card1.title": "Fabrik, keine Farm", "adv.card1.desc": "Konzipiert als kontinuierlicher Industrieprozess mit Förderlogik, Automatisierung und QA-Gates. Kein Gewächshaus mit Sensoren.",
@@ -2044,7 +2059,7 @@ if (new URLSearchParams(location.search).get('lang') === 'de') setLanguage('de')
 
 <!-- ==================== 3D LOOP MODULE INIT ==================== -->
 <script type="module">
-  import { initLoop3D } from './assets/loop-3d-module.js?v=8';
+  import { initLoop3D } from './assets/loop-3d-module.js?v=9';
 
   const container = document.getElementById('loop3d');
   const loading   = document.getElementById('loop3d-loading');
@@ -2068,6 +2083,11 @@ if (new URLSearchParams(location.search).get('lang') === 'de') setLanguage('de')
           initLoop3D(container, {
             autoRotate: true,       // slow auto-orbit until user interacts
             pauseWhenHidden: true,  // stop animating when scrolled out of view
+            ariaLabel: 'OrbiFarm® Loop System',
+            labels: Object.fromEntries(Object.entries({
+              seed: 'loop.seedArea', harvest: 'loop.harvestArea', led: 'loop.led',
+              aero: 'loop.aeroponics', belt: 'loop.belt', tank: 'loop.reservoir',
+            }).map(([id, key]) => [id, { key, text: LANG[currentLang][key] }])),
           });
           setTimeout(() => loading && loading.classList.add('fade-out'), 400);
           setTimeout(() => loading && loading.remove(), 1000);
