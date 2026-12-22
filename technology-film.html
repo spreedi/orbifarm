@@ -552,7 +552,7 @@ async function loadModel() {
       onResize: () => { if (model) render(); },
       anchors: {
         led2: { at: [x + .46, 1.7, .5], rise: 14 }, leaf: { at: [x + .36, 1.3, .52], rise: 0 },
-        root: { at: [x - .16, 1.62, .5], rise: 26 }, arm: { at: [x, 1.18, .42], rise: 0 }, tank2: { at: [x + .1, -.02, .64], rise: 70 },
+        root: { at: [x - .16, 1.62, .5], rise: 26 }, arm: { at: [x, 1.06, .42], rise: 0 }, tank2: { at: [x + .1, -.02, .64], rise: 70 },
       },
       labels: Object.fromEntries(Object.entries(defs).map(([id, pair]) => [id, { text: L(pair), key: id }])),
     });
