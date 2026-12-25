@@ -1,0 +1,27 @@
+{
+  "enabledPlugins": {
+    "example-skills@synced": false,
+    "claude-api@synced": false,
+    "skill-creator@synced": false,
+    "model-builder@synced": false,
+    "zoom-plugin@synced": false,
+    "ruflo-loop-workers@synced": false,
+    "ruflo-rag-memory@synced": false,
+    "ruflo-agentdb@synced": false,
+    "ruflo-daa@synced": false,
+    "ruflo-plugin-creator@synced": false,
+    "ruflo-cost-tracker@synced": false,
+    "notion-spec-to-implementation@synced": false,
+    "notion-knowledge-capture@synced": false,
+    "notion-research-documentation@synced": false,
+    "notion-meeting-intelligence@synced": false,
+    "commercial-legal@synced": false,
+    "product-legal@synced": false,
+    "employment-legal@synced": false,
+    "ai-governance-legal@synced": false,
+    "corporate-legal@synced": false,
+    "privacy-legal@synced": false,
+    "superpowers@synced": false,
+    "claude-mem@synced": false
+  }
+}
