@@ -1,12 +1,14 @@
 """OrbiFarm hero film: a hall of OrbiPlant modules, path traced with Blender/Cycles.
 
 Dimensions, belt path, growth and robot cycle follow assets/loop-3d-module.js;
-only the module height is raised to industrial scale (HEIGHT).
+the module is raised to industrial scale (HEIGHT) and the outlet table is longer.
+One harvest robot per side travels on rails from module to module.
 
   python scene.py --out DIR --frames 0-383 [--shot film] [--size 1920x1080] [--spp 48]
 
 The film loops because the hall is periodic along the aisle: the camera travels
-exactly one module pitch while belt and robots complete whole cycles.
+exactly one module pitch, belts advance whole rows and each robot harvests one
+module and drives on to the next.
 Writes linear EXR frames (beauty + mist); finish.py turns them into the film.
 """
 import argparse, math, os, sys, time
@@ -25,26 +27,26 @@ A = ap.parse_args(sys.argv[1:])
 
 FPS, SECONDS = 24, 16
 N_FRAMES = FPS * SECONDS
-CYCLES_PER_LOOP = 5                # robot cycles = belt rows per film loop
+BELT_ROWS = 2                      # belt rows per film loop
 
 # ---- module (metres, x along the belt, y up, z across) ----------------------
-LOOPS, HEIGHT, DEPTH, R_TOP, LOOP_W = 6, 4.6, 1.25, 0.255, 0.92
+LOOPS, HEIGHT, DEPTH, R_TOP, LOOP_W = 6, 8.0, 1.25, 0.255, 0.92
 R_BOT = LOOP_W / 2 - R_TOP
 WIDTH = LOOPS * LOOP_W
 Y_BELT = 0.03
 Y_BOT, Y_TOP, Y_FLOOR = Y_BELT + R_BOT, HEIGHT - R_TOP, -0.5
-X_IN, X_OUT = -WIDTH / 2 - 0.85, WIDTH / 2 + 0.85
+X_IN, X_OUT = -WIDTH / 2 - 0.85, WIDTH / 2 + 1.65
 BELT_W, BELT_T, LANES = 1.2, 0.012, 7
 LANE_W = BELT_W / LANES
 LED_Y0, LED_Y1 = 0.42, HEIGHT - 0.2
-CRATE_X, ROBOT_X, SHOULDER_Y, CRATE_Y = X_OUT + 0.42, X_OUT + 1.08, 0.42, -0.12
+CRATE_X, ROBOT_X, SHOULDER_Y, CRATE_Y, ARM = X_OUT + 0.55, X_OUT + 1.45, 0.62, -0.02, 1.12
 loopX = lambda i: (i + 0.5) * LOOP_W - WIDTH / 2
 ledX = lambda k: k * LOOP_W - WIDTH / 2
 
 # ---- hall -------------------------------------------------------------------
 PITCH_Y = 2.9                      # distance between modules along the aisle
-AISLE = 3.05                       # aisle centre to belt end
-N_AHEAD = 22
+AISLE = 3.75                       # aisle centre to belt end
+N_AHEAD = 34
 
 def smooth(a, b, x):
     u = np.clip((x - a) / (b - a), 0, 1)
@@ -117,9 +119,9 @@ STEEL = material('steel', (.42, .44, .45), .9, .34)[0]
 DARK = material('dark', (.03, .034, .036), .5, .42)[0]
 WHITE = material('white', (.72, .74, .74), 0, .38)[0]
 ACCENT = material('accent', (0, .39, .085), 0, .38)[0]
-LED = material('led', (1, 1, 1), emit=((1, .80, .88), 24))[0]
+LED = material('led', (1, 1, 1), emit=((1, .80, .88), 30))[0]
 CEIL = material('ceiling', (.022, .026, .025), 0, .8)[0]
-STRIP = material('strip', emit=((.90, .95, 1), 20))[0]
+STRIP = material('strip', emit=((.90, .95, 1), 75))[0]
 ROOT = material('root', (.80, .72, .56), 0, .8)[0]
 
 def leaf_material():
@@ -212,7 +214,7 @@ class Parts:
         o.parent = parent; return o
 
 MOD = bpy.data.collections.new('module')            # not linked: only instanced
-steel, dark, white, accent, led = (Parts() for _ in range(5))
+steel, dark, white, led = (Parts() for _ in range(4))
 zF = DEPTH / 2 + .1; zB = -zF; FRAME_H = HEIGHT + .16
 cols = [ledX(k) for k in (0, 2, 4, 6)]
 for x in cols:
@@ -222,9 +224,11 @@ for x in cols:
     steel.box(.06, .08, 2 * zF, x, FRAME_H, 0)
 for z in (zF, zB):
     steel.box(WIDTH + .07, .09, .06, 0, FRAME_H, z)
-steel.box(WIDTH, .06, .05, 0, HEIGHT / 2, zB - .02)
+FL = [.02, HEIGHT / 3, 2 * HEIGHT / 3, FRAME_H - .05]
+for y in FL[1:3]: steel.box(WIDTH, .06, .05, 0, y, zB - .02)
 for b in range(3):
-    for y0, y1, up in ((.02, HEIGHT / 2, b % 2 == 0), (HEIGHT / 2, FRAME_H - .05, b % 2 == 1)):
+    for q in range(3):
+        up = (b + q) % 2 == 0; y0, y1 = FL[q], FL[q + 1]
         steel.rod(.02, cols[b], y0 if up else y1, zB - .036, cols[b + 1], y1 if up else y0, zB - .036, 10)
 TANK_D = DEPTH + .02; tankTop = Y_BELT - .05
 white.box(WIDTH - .06, tankTop - Y_FLOOR - .08, TANK_D, 0, (tankTop + Y_FLOOR + .08) / 2, 0)
@@ -254,23 +258,16 @@ for i in range(LOOPS):
 for k in range(LOOPS + 1):
     x = ledX(k)
     for z in (-1, 1): steel.box(.022, LED_Y1 - LED_Y0 + .36, .022, x, (LED_Y1 + LED_Y0) / 2 + .16, z * (BELT_W / 2 - .01))
-    for y in np.arange(LED_Y0, LED_Y1 + 1e-6, .27):
+    for y in np.arange(LED_Y0, LED_Y1 + 1e-6, .38 if k in (0, LOOPS) else .27):
         # the outer ladders only shine inwards, onto the plants
         out = -1 if k == 0 else 1 if k == LOOPS else 0
         if out:
-            steel.box(.014, .022, BELT_W - .04, x + out * .012, y, 0); led.box(.012, .018, BELT_W - .1, x - out * .002, y, 0)
+            steel.box(.005, .040, BELT_W - .04, x + out * .010, y - .010, 0); led.box(.012, .018, BELT_W - .1, x - out * .002, y, 0)
         else:
             steel.box(.012, .024, BELT_W - .04, x, y, 0); led.box(.03, .014, BELT_W - .1, x, y, 0)
-dark.box(.4, CRATE_Y - Y_FLOOR - .02, BELT_W - .1, CRATE_X, (CRATE_Y + Y_FLOOR - .02) / 2, 0)
-accent.box(.46, .02, BELT_W + .06, CRATE_X, CRATE_Y - .01, 0)
-for s in (-1, 1):
-    accent.box(.02, .13, BELT_W + .06, CRATE_X + s * .22, CRATE_Y + .065, 0)
-    accent.box(.46, .13, .02, CRATE_X, CRATE_Y + .065, s * (BELT_W / 2 + .03))
-dark.box(.34, .04, .34, ROBOT_X, Y_FLOOR + .02, 0)
-white.rod(.095, ROBOT_X, Y_FLOOR + .04, 0, ROBOT_X, SHOULDER_Y - .1, 0, 36)
-dark.rod(.1, ROBOT_X, SHOULDER_Y - .14, 0, ROBOT_X, SHOULDER_Y - .11, 0, 36)
+for z in (-PITCH_Y / 3, 0, PITCH_Y / 3): dark.box(1.5, .03, .16, X_OUT + .9, Y_FLOOR + .015, z)      # rail sleepers
 steel.obj('steel', STEEL, MOD, .004); dark.obj('dark', DARK, MOD, .003)
-white.obj('white', WHITE, MOD, .004); accent.obj('accent', ACCENT, MOD, .004); led.obj('led', LED, MOD)
+white.obj('white', WHITE, MOD, .004); led.obj('led', LED, MOD)
 
 def belt_mesh():
     st = []
@@ -369,9 +366,9 @@ def scatter(batches, name, mat, hold):
     old = hold.data; hold.data = me
     if old: bpy.data.meshes.remove(old)
 
-plants_o = bpy.data.objects.new('plants', bpy.data.meshes.new('p')); MOD.objects.link(plants_o)
-roots_o = bpy.data.objects.new('roots', bpy.data.meshes.new('r')); MOD.objects.link(roots_o)
-grip_o = bpy.data.objects.new('gripped', bpy.data.meshes.new('g')); MOD.objects.link(grip_o)
+def holder(name, link=None):
+    o = bpy.data.objects.new(name, bpy.data.meshes.new(name)); (link or col).objects.link(o); return o
+plants_o, roots_o = holder('plants', MOD), holder('roots', MOD)
 
 def plant_batches(ids, pos, axis, growth, grow, tsec):
     h1, h2, h3 = hsh(ids), hsh(ids + .37), hsh(ids + .71)
@@ -387,57 +384,123 @@ def plant_batches(ids, pos, axis, growth, grow, tsec):
             out.append((STAGES[a][v], pos[m], axis[m], h2[m] * 6.283, size[m], tint[m], .22, sway[m]))
     return out
 
+TABLE = 12                             # rows on the outlet table (= one harvest)
+R_TABLE = ROWS - TABLE - 1             # rows from here on are drawn per module
+BUFFER = ROWS - 4.5                    # tables far ahead of the robot stay filled up to here
+GRAB, DROP = (.12, .38), (.25, .53)    # two strokes of six rows, in robot cycles
+SIDES = [dict(sign=-1, y0=0., start=1, phase=0.), dict(sign=1, y0=.5, start=1, phase=.5)]
+belt_at = lambda t: t / SECONDS * BELT_ROWS
+
+def front(sd, j):
+    """time of the harvest of module j and the id of its first row at that time"""
+    tj = (j - sd['start'] - sd['phase']) * SECONDS
+    return tj, math.floor(ROWS - .5 - belt_at(tj + GRAB[0] * SECONDS))
+
+def row_batches(ids, scale, t):
+    """plants of whole rows on the belt; id + belt position = distance in rows"""
+    r = np.repeat(ids, LANES); l = np.tile(np.arange(LANES), len(ids)); pos_r = r + belt_at(t)
+    p = path(pos_r * PITCH); ax = np.stack([-p[:, 3], p[:, 2]], -1)
+    pos = np.stack([p[:, 0] + ax[:, 0] * BELT_T / 2, p[:, 1] + ax[:, 1] * BELT_T / 2, (l + .5) * LANE_W - BELT_W / 2], -1)
+    return plant_batches(r * LANES + l, pos, ax, pos_r / ROWS, np.repeat(scale, LANES), t), p, ax, pos_r, l
+
+# wrist path over one robot cycle: (cycle, x from the belt end, height)
+KEYS = np.array([(0, .95, 1.0), (.08, .12, .45), (.12, .12, .06), (.16, .12, .55), (.21, .95, .60), (.25, .95, .10), (.29, .95, .62),
+                 (.34, -.62, .50), (.38, -.62, .06), (.42, -.62, .55), (.49, .95, .62), (.53, .95, .10), (.57, .95, 1.0), (1, .95, 1.0)])
+def wrist(u):
+    i = min(np.searchsorted(KEYS[:, 0], u, side='right') - 1, len(KEYS) - 2)
+    return KEYS[i, 1:] + (KEYS[i + 1, 1:] - KEYS[i, 1:]) * smooth(KEYS[i, 0], KEYS[i + 1, 0], u)
+
 def update_plants(t):
-    belt = t / SECONDS * CYCLES_PER_LOOP
-    shift, phase = math.floor(belt), belt % 1
-    r = np.repeat(np.arange(ROWS), LANES); l = np.tile(np.arange(LANES), ROWS)
-    p = path((r + phase) * PITCH); ax = np.stack([-p[:, 3], p[:, 2]], -1)
-    ids = (r - shift) * LANES + l; growth = (r + phase) / ROWS; z = (l + .5) * LANE_W - BELT_W / 2
-    enter = smooth(0, 1, r + phase)
-    pos = np.stack([p[:, 0] + ax[:, 0] * BELT_T / 2, p[:, 1] + ax[:, 1] * BELT_T / 2, z], -1)
-    c = np.repeat(np.arange(3), LANES); cl = np.tile(np.arange(LANES), 3)
-    cpos = np.stack([CRATE_X + (c - 1) * .13, np.full(21, CRATE_Y + .01), (cl + .5) * LANE_W * .97 - BELT_W * .485], -1)
-    scatter(plant_batches(ids, pos, ax, growth, enter, t)
-            + plant_batches(9000 + c * 10 + cl, cpos, np.tile([0., 1], (21, 1)), np.ones(21), np.ones(21), t), 'plants', LEAF, plants_o)
-    h = hsh(ids + .13); room = np.where(p[:, 1] > Y_TOP, 1, smooth(.75, .1, ax[:, 1]))
-    ln = (.03 + .11 * growth ** .6 * mix(.75, 1.1, h)) * mix(.25, 1, room) * enter
-    rpos = np.stack([p[:, 0] - ax[:, 0] * BELT_T / 2, p[:, 1] - ax[:, 1] * BELT_T / 2, z], -1); v = (h * 3).astype(int)
+    belt = belt_at(t); shift = math.floor(belt)
+    ids = np.arange(-shift, math.ceil(R_TABLE - belt))
+    b, p, ax, pos_r, l = row_batches(ids, smooth(0, 1, ids + belt), t)
+    scatter(b, 'plants', LEAF, plants_o)
+    h = hsh(np.repeat(ids, LANES) * LANES + l + .13); room = np.where(p[:, 1] > Y_TOP, 1, smooth(.75, .1, ax[:, 1]))
+    ln = (.03 + .11 * (pos_r / ROWS) ** .6 * mix(.75, 1.1, h)) * mix(.25, 1, room) * smooth(0, 1, pos_r)
+    rpos = np.stack([p[:, 0] - ax[:, 0] * BELT_T / 2, p[:, 1] - ax[:, 1] * BELT_T / 2, (l + .5) * LANE_W - BELT_W / 2], -1); v = (h * 3).astype(int)
     scatter([(ROOTS[k], rpos[v == k], ax[v == k], h[v == k] * 6.283, ln[v == k], np.ones(((v == k).sum(), 3)), -.55, np.zeros((v == k).sum())) for k in range(3)], 'roots', ROOT, roots_o)
-    BELT.node_tree.nodes['scroll'].inputs['Location'].default_value[0] = .5 - phase
-    # robot (same cycle as the web model)
-    pick, drop, lift = (X_OUT, Y_BELT + .02), (CRATE_X, CRATE_Y + .03), .42
-    f = lambda a, b: float(smooth(a, b, phase))
-    carry = f(.08, .42) - f(.6, .92); high = f(0, .16) * (1 - f(.34, .5)) + f(.54, .68) * (1 - f(.84, 1))
-    x, y = mix(pick[0], drop[0], carry), mix(pick[1], drop[1], carry) + lift * high
-    ids = (ROWS - shift) * LANES + np.arange(LANES)
-    gpos = np.stack([np.full(LANES, x), np.full(LANES, y), (np.arange(LANES) + .5) * LANE_W - BELT_W / 2], -1)
-    scatter(plant_batches(ids, gpos, np.tile([0., 1], (LANES, 1)), np.ones(LANES), np.full(LANES, 1. if phase < .52 else 1e-4), t), 'grip', LEAF, grip_o)
-    wx, wy = x + .12, y + .02; L1 = L2 = .68; dx, dy = wx - ROBOT_X, wy - SHOULDER_Y
-    D = min(L1 + L2 - 1e-3, math.hypot(dx, dy)); a = math.atan2(dy, dx)
-    b = math.acos((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D)); c_ = math.acos((L1 * L1 + L2 * L2 - D * D) / (2 * L1 * L2))
-    up = a - b; fo = up + math.pi - c_
+    BELT.node_tree.nodes['scroll'].inputs['Location'].default_value[0] = .5 - belt % 1
+    for sd in SIDES:
+        first = math.ceil(R_TABLE - belt)
+        for j, o in sd['tables'].items():
+            tj, i0 = front(sd, j)
+            lim = i0 - 6 * sum(t >= tj + g * SECONDS for g in GRAB)
+            ids = np.arange(first, ROWS - shift); scale = np.where(ids <= lim, 1., 0.)
+            if t < tj: scale = np.maximum(scale, 1 - smooth(0, 1, ids + belt - BUFFER))
+            m = (scale > .02) & (ids + belt < ROWS); o.hide_render = not m.any()
+            if m.any(): scatter(row_batches(ids[m], scale[m], t)[0], 'table', LEAF, o)
+        update_robot(sd, t)
+
+def update_robot(sd, t):
+    c = t / SECONDS + sd['phase']; k = math.floor(c); u = c - k; j = sd['start'] + k
+    y = (j + sd['y0'] + float(smooth(.56, .97, u))) * PITCH_Y
+    sd['root'].location = (sd['sign'] * (AISLE + X_OUT), y, 0)
+    wx, wy = wrist(u); wx += X_OUT; dx, dy = wx - ROBOT_X, wy - SHOULDER_Y
+    D = min(2 * ARM - 1e-3, math.hypot(dx, dy)); a = math.atan2(dy, dx) % (2 * math.pi)
+    up = a - math.acos(D / 2 / ARM); fo = 2 * a - up
     def place(o, x, y, rot):                   # module z axis = -Blender y axis
         o.location = B((x, y, 0)); o.rotation_euler = (0, -rot, 0)
-    place(upper, ROBOT_X, SHOULDER_Y, up)
-    place(fore, ROBOT_X + L1 * math.cos(up), SHOULDER_Y + L1 * math.sin(up), fo)
-    place(gripper, wx, wy, 0)
+    place(sd['upper'], ROBOT_X, SHOULDER_Y, up)
+    place(sd['fore'], ROBOT_X + ARM * math.cos(up), SHOULDER_Y + ARM * math.sin(up), fo)
+    place(sd['gripper'], wx, wy, 0)
+    sd['grip'].hide_render = True
+    tj, i0 = front(sd, j)
+    for n in range(2):
+        if GRAB[n] <= u < DROP[n]:
+            tg = tj + GRAB[n] * SECONDS; ids = np.repeat(np.arange(i0 - 6 * n - 5, i0 - 6 * n + 1), LANES); l = np.tile(np.arange(LANES), 6)
+            gx, gy = wrist(GRAB[n])
+            x = path((ids + belt_at(tg)) * PITCH)[:, 0] - (gx + X_OUT) + wx
+            pos = np.stack([x, np.full(len(ids), Y_BELT + BELT_T / 2 + wy - gy), (l + .5) * LANE_W - BELT_W / 2], -1)
+            scatter(plant_batches(ids * LANES + l, pos, np.tile([0., 1], (len(ids), 1)), (ids + belt_at(tg)) / ROWS, np.ones(len(ids)), t), 'grip', LEAF, sd['grip'])
+            sd['grip'].hide_render = False
+    c = np.repeat(np.arange(6), LANES); l = np.tile(np.arange(LANES), 6)
+    pos = np.stack([CRATE_X + (c - 2.5) * .122, np.full(42, CRATE_Y + .02), (l + .5) * LANE_W * .97 - BELT_W * .485], -1)
+    scatter(plant_batches(9000 + c * 10 + l, pos, np.tile([0., 1], (42, 1)), np.ones(42), np.ones(42), t), 'crop', LEAF, sd['crop'])
 
-def robot_part(name, build):
-    e = bpy.data.objects.new(name, None); MOD.objects.link(e)
-    for mat, p in build().items():
-        o = p.obj(name + mat.name, mat, MOD, .003, e); o.location.z = Y_FLOOR   # undo floor offset of B()
+def robot_part(name, parts, parent, at=(0, 0)):
+    e = bpy.data.objects.new(name, None); col.objects.link(e); e.parent = parent
+    for mat, p in parts.items():
+        o = p.obj(name + mat.name, mat, col, .004, e); o.location.z = Y_FLOOR   # undo floor offset of B()
     return e
 def link_(r0, r1, j):
-    def f():
-        a, b = Parts(), Parts()
-        a.rod(r0, 0, 0, 0, .68, 0, 0, 28, r1=r1); a.rod(r0 * 1.25, 0, 0, -.085, 0, 0, .085, 32); b.rod(j, 0, 0, -.1, 0, 0, .1, 32)
-        return {WHITE: a, ACCENT: b}
-    return f
+    a, b = Parts(), Parts()
+    a.rod(r0, 0, 0, 0, ARM, 0, 0, 32, r1=r1); a.rod(r0 * 1.3, 0, 0, -.13, 0, 0, .13, 36); b.rod(j, 0, 0, -.15, 0, 0, .15, 36)
+    return {WHITE: a, ACCENT: b}
 def grip_():
-    g = Parts(); g.rod(.03, 0, 0, -.07, 0, 0, .07); g.box(.03, .05, BELT_W, -.045, 0, 0)
-    for l in range(LANES + 1): g.box(.1, .012, .014, -.1, -.012, l * LANE_W * .98 - BELT_W * .49)
+    g, w = Parts(), Parts(); g.rod(.045, 0, 0, -.1, 0, 0, .1); g.box(.05, .07, BELT_W, -.04, .02, 0)
+    for l in range(LANES + 1): g.box(.80, .012, .016, -.45, -.012, l * LANE_W * .98 - BELT_W * .49)
     return {DARK: g}
-upper, fore, gripper = robot_part('upper', link_(.062, .05, .05)), robot_part('fore', link_(.05, .034, .04)), robot_part('gripper', grip_)
+def carriage():
+    s_, d, w, a = Parts(), Parts(), Parts(), Parts()
+    d.box(1.75, .10, 1.25, X_OUT + .98, Y_FLOOR + .16, 0)
+    for x in (X_OUT + .45, X_OUT + 1.5):
+        for z in (-.45, .45): s_.rod(.07, x, Y_FLOOR + .13, z - .001, x + .0, Y_FLOOR + .13, z + .06, 24)
+    d.box(.62, CRATE_Y - Y_FLOOR - .22, BELT_W - .2, CRATE_X, (CRATE_Y + Y_FLOOR + .18) / 2, 0)
+    a.box(.84, .02, BELT_W + .06, CRATE_X, CRATE_Y, 0)
+    for s in (-1, 1):
+        a.box(.02, .15, BELT_W + .06, CRATE_X + s * .41, CRATE_Y + .075, 0); a.box(.84, .15, .02, CRATE_X, CRATE_Y + .075, s * (BELT_W / 2 + .03))
+    w.rod(.17, ROBOT_X, Y_FLOOR + .2, 0, ROBOT_X, SHOULDER_Y - .12, 0, 40, r1=.13)
+    d.rod(.175, ROBOT_X, Y_FLOOR + .2, 0, ROBOT_X, Y_FLOOR + .26, 0, 40)
+    w.box(.2, .26, .2, ROBOT_X, SHOULDER_Y - .06, 0)
+    return {STEEL: s_, DARK: d, WHITE: w, ACCENT: a}
+for sd in SIDES:
+    root = bpy.data.objects.new('robot', None); col.objects.link(root); sd['root'] = root
+    if sd['sign'] > 0: root.rotation_euler = (0, 0, math.pi)
+    robot_part('carriage', carriage(), root).location.z = -Y_FLOOR
+    sd['upper'], sd['fore'], sd['gripper'] = (robot_part('upper', link_(.10, .08, .075), root), robot_part('fore', link_(.08, .055, .06), root), robot_part('gripper', grip_(), root))
+    sd['grip'], sd['crop'], sd['tables'] = holder('grip'), holder('crop'), {}
+    sd['grip'].parent = sd['crop'].parent = root
+    for j in range(-1, 14):
+        o = holder('table'); o.location = (sd['sign'] * (AISLE + X_OUT), (j + sd['y0']) * PITCH_Y, 0)
+        if sd['sign'] > 0: o.rotation_euler = (0, 0, math.pi)
+        sd['tables'][j] = o
+    # beyond that all tables look the same: share one mesh
+    sd['far'] = [bpy.data.objects.new('far', None) for _ in range(14, N_AHEAD)]
+    for j, e in zip(range(14, N_AHEAD), sd['far']):
+        e.instance_type = 'COLLECTION'; e.instance_collection = bpy.data.collections.get(f"far{sd['sign']}") or bpy.data.collections.new(f"far{sd['sign']}")
+        e.location = (sd['sign'] * (AISLE + X_OUT), (j + sd['y0']) * PITCH_Y, 0); col.objects.link(e)
+        if sd['sign'] > 0: e.rotation_euler = (0, 0, math.pi)
+    sd['tables'][14] = holder('table', bpy.data.collections[f"far{sd['sign']}"])
 
 # ---- hall -------------------------------------------------------------------
 def instance(c, loc, rot=0):
@@ -447,45 +510,45 @@ for n in range(-3, N_AHEAD):
     instance(MOD, (-(AISLE + X_OUT), n * PITCH_Y, 0))
     instance(MOD, (AISLE + X_OUT, (n + .5) * PITCH_Y, 0), math.pi)
 HALL = bpy.data.collections.new('hall'); hs, hd, hl = Parts(), Parts(), Parts()
-H_CEIL = 7.6                          # module y coordinates, floor is -0.5
+H_CEIL = 10.6                          # module y coordinates, floor is -0.5
 hd.box(30, .1, PITCH_Y, 0, H_CEIL + .4, 0)
 for y in (H_CEIL - .5, H_CEIL + .2): hs.box(30, .1, .1, 0, y, 0)
 for i in range(-10, 10):
     hs.rod(.03, i * 1.5, H_CEIL - .5 if i % 2 else H_CEIL + .2, 0, (i + 1) * 1.5, H_CEIL + .2 if i % 2 else H_CEIL - .5, 0, 8)
 for x in (-1.15, 1.15):
     hl.box(.09, .03, PITCH_Y * .8, x, H_CEIL - .75, PITCH_Y / 2); hd.box(.14, .06, PITCH_Y * .84, x, H_CEIL - .70, PITCH_Y / 2)
-for x in (-13, 13): hd.box(.1, 10, PITCH_Y, x, 4, 0)
+for x in (-15, 15): hd.box(.1, 13, PITCH_Y, x, 5.5, 0)
 hs.obj('truss', material('truss', (.10, .11, .11), .3, .5)[0], HALL); hd.obj('ceil', CEIL, HALL); hl.obj('strip', STRIP, HALL)
 for n in range(-3, N_AHEAD + 2): instance(HALL, (0, n * PITCH_Y, 0))
-mesh_obj('floor', [(-14, -12, 0), (14, -12, 0), (14, 90, 0), (-14, 90, 0)], [(0, 1, 2, 3)], FLOOR)
+mesh_obj('floor', [(-14, -12, 0), (14, -12, 0), (14, 112, 0), (-14, 112, 0)], [(0, 1, 2, 3)], FLOOR)
 LINE = material('line', (.62, .65, .63), 0, .5)[0]
-for x in (-1.42, 1.42):
-    mesh_obj('line', [(x - .035, -12, .002), (x + .035, -12, .002), (x + .035, 90, .002), (x - .035, 90, .002)], [(0, 1, 2, 3)], LINE)
+for x in (.45, 1.5):
+    for s in (-1, 1):
+        q = Parts(); q.box(.05, .06, 124, s * (AISLE - x), Y_FLOOR + .05, -49); q.obj('rail', STEEL, col)
+for x in (-1.62, 1.62):
+    mesh_obj('line', [(x - .035, -12, .002), (x + .035, -12, .002), (x + .035, 112, .002), (x - .035, 112, .002)], [(0, 1, 2, 3)], LINE)
 
 world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
 world.node_tree.nodes['Background'].inputs[0].default_value = (.05, .065, .07, 1)
 world.node_tree.nodes['Background'].inputs[1].default_value = .5
-world.mist_settings.start = 2; world.mist_settings.depth = 60; world.mist_settings.falloff = 'LINEAR'
+world.mist_settings.start = 2; world.mist_settings.depth = 100; world.mist_settings.falloff = 'LINEAR'
 
 # ---- camera -----------------------------------------------------------------
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); col.objects.link(cam); scene.camera = cam
 def set_camera(t):
     u = t / SECONDS; w = 2 * math.pi * u; y = u * PITCH_Y
-    if A.shot == 'film':     pos, tgt, lens, fs = (.75 + .22 * math.sin(w), y - 2.2, 1.75 + .10 * math.cos(w)), (-.95 + .3 * math.sin(w), y + 6, 2.05), 24, 2.8
-    elif A.shot == 'plants': pos, tgt, lens, fs = (-1.05, y - 1.5, 2.35), (-3.3, y + 1.6, 1.95), 27, 2.4
-    elif A.shot == 'high':   pos, tgt, lens, fs = (.2, y - 3, 5.1), (0, y + 9, 1.5), 26, 5.6
-    elif A.shot == 'robot':  pos, tgt, lens, fs = (.75, y - 1.75, 1.25), (-2.0, y + 1.1, 1.35), 28, 2.4
+    if A.shot == 'film':     pos, tgt, lens, fs = (.55 + .22 * math.sin(w), y - 2.6, 1.95 + .10 * math.cos(w)), (-.55 + .3 * math.sin(w), y + 6, 3.0), 21, 2.8
     cam.location = pos; d = Vector(tgt) - Vector(pos); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs
-    cam.data.dof.focus_distance = 5.0 if A.shot in ('film', 'high') else d.length
+    cam.data.dof.focus_distance = 6.0
 
 # ---- render -----------------------------------------------------------------
 W, H = map(int, A.size.split('x'))
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y, r.resolution_percentage = W, H, 100
 if A.threads: r.threads_mode = 'FIXED'; r.threads = A.threads
-c = scene.cycles; c.samples = A.spp; c.use_adaptive_sampling = True; c.adaptive_threshold = .03
+c = scene.cycles; c.samples = A.spp; c.use_adaptive_sampling = True; c.adaptive_threshold = .05
 c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
-c.max_bounces = 5; c.diffuse_bounces = 3; c.glossy_bounces = 3; c.transmission_bounces = 2
+c.max_bounces = 4; c.diffuse_bounces = 2; c.glossy_bounces = 3; c.transmission_bounces = 2
 c.sample_clamp_indirect = 4; c.caustics_reflective = c.caustics_refractive = False; c.use_light_tree = True; c.seed = 7
 r.use_persistent_data = True
 vl = scene.view_layers[0]; vl.use_pass_mist = True
@@ -494,6 +557,12 @@ if hasattr(s, 'media_type'): s.media_type = 'MULTI_LAYER_IMAGE'
 s.file_format = 'OPEN_EXR_MULTILAYER'; s.color_depth = '16'; s.exr_codec = 'DWAA'
 
 os.makedirs(A.out, exist_ok=True)
+import json                                      # camera path for the temporal filter in finish.py
+cams = []
+for f in range(-4, N_FRAMES + 24):
+    set_camera(f / FPS); bpy.context.view_layer.update()
+    cams.append([list(row) for row in cam.matrix_world])
+json.dump(dict(first=-4, lens=cam.data.lens, sensor=cam.data.sensor_width, mist=[2, 100], cams=cams), open(os.path.join(A.out, 'camera.json'), 'w'))
 frames = []
 for part in A.frames.split(','):
     a, _, b = part.partition('-'); b, _, st = (b or a).partition(':'); frames += range(int(a), int(b) + 1, int(st or 1))

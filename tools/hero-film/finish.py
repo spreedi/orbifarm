@@ -1,6 +1,6 @@
 """Grade for the hero film: haze, LED glow, filmic tone curve, watermark. EXR in, PNG out.
   python finish.py OUTDIR in1.exr [in2.exr ...] [--no-mark]"""
-import os, sys
+import json, os, sys
 import numpy as np, OpenEXR
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 FONT = '/usr/share/fonts/opentype/inter/Inter-Bold.otf'
@@ -21,17 +21,60 @@ def blur(a, r):
 def filmic(x):                                     # ACES fit (Narkowicz)
     return np.clip(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0, 1)
 
-def grade(path, exposure=1.0):
+def load(path):
     ch = {k: v for part in OpenEXR.File(path, separate_channels=True).parts for k, v in part.channels.items()}
     def get(s): return next(np.asarray(v.pixels, np.float32) for k, v in ch.items() if k.endswith(s))
     a = np.stack([get('Combined.' + c) for c in 'RGB'], -1)
     m = next(np.asarray(v.pixels, np.float32) for k, v in ch.items() if 'Mist' in k)[..., None]
+    return a, m
+
+def sample(img, x, y):
+    """Catmull-Rom lookup, clamped at the border"""
+    h, w = img.shape[:2]; x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int); fx, fy = (x - x0)[..., None], (y - y0)[..., None]
+    W = lambda f: ((-f + 2 * f * f - f ** 3) / 2, (2 - 5 * f * f + 3 * f ** 3) / 2, (f + 4 * f * f - 3 * f ** 3) / 2, (f ** 3 - f * f) / 2)
+    wx, wy = W(fx), W(fy); out = 0
+    for j in range(4):
+        r = 0
+        yj = np.clip(y0 + j - 1, 0, h - 1)
+        for i in range(4): r = r + wx[i] * img[yj, np.clip(x0 + i - 1, 0, w - 1)]
+        out = out + wy[j] * r
+    return out
+
+def temporal(path, radius=2):
+    """Average a frame with its neighbours, reprojected with depth and camera path.
+    Whatever does not match (robots, disocclusions) keeps the current frame."""
+    a, m = load(path); d, b = os.path.split(path); stem, n = b[:-4].rsplit('_', 1); n = int(n)
+    J = json.load(open(os.path.join(d, 'camera.json'))); cam = lambda f: np.array(J['cams'][f - J['first']])
+    h, w = m.shape[:2]; F = J['lens'] / J['sensor'] * w
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32); ray = np.stack([(xx + .5 - w / 2) / F, -(yy + .5 - h / 2) / F, -np.ones_like(xx)], -1)
+    dist = J['mist'][0] + m[..., 0] * (J['mist'][1] - J['mist'][0])
+    P = ray / np.linalg.norm(ray, axis=-1, keepdims=True) * dist[..., None]
+    M = cam(n); P = P @ M[:3, :3].T + M[:3, 3]
+    t = lambda x: x / (1 + x.max(-1, keepdims=True))          # compare and average in a compressed range
+    it = lambda x: x / np.maximum(1 - x.max(-1, keepdims=True), 1e-3)
+    c = t(a); acc, ws = c.copy(), np.ones((h, w, 1))
+    for o in range(-radius, radius + 1):
+        q = os.path.join(d, f'{stem}_{n + o:04d}.exr')
+        if o == 0 or not os.path.exists(q): continue
+        N = np.linalg.inv(cam(n + o)); v = P @ N[:3, :3].T + N[:3, 3]; z = np.minimum(v[..., 2], -1e-3)
+        x, y = v[..., 0] / -z * F + w / 2 - .5, -v[..., 1] / -z * F + h / 2 - .5
+        b, mb = load(q); s = sample(t(b), x, y).clip(0, .999)
+        # same surface in both frames? (keeps moving robot arms from leaving ghosts)
+        zi, zj = np.clip(np.rint(y).astype(int), 0, h - 1), np.clip(np.rint(x).astype(int), 0, w - 1)
+        db = J['mist'][0] + mb[zi, zj] * (J['mist'][1] - J['mist'][0]); dv = np.linalg.norm(v, axis=-1, keepdims=True)
+        diff = np.abs(s - c).max(-1, keepdims=True)
+        k = np.exp(-(diff / .10) ** 2 - ((db - dv) / (.035 * dv)) ** 2) * ((x > 0) & (x < w - 1) & (y > 0) & (y < h - 1))[..., None]
+        acc += k * s; ws += k
+    return it(acc / ws), m
+
+def grade(path, exposure=1.45):
+    a, m = temporal(path)
     h = a.shape[0]
     # haze thickens with distance and takes on the light of its surroundings
-    k = 1 - np.exp(-2.2 * m.clip(0, 1))
+    k = 1 - np.exp(-3.6 * m.clip(0, 1))
     around = blur(np.minimum(a, 3), h * .09)
-    a = a * (1 - k * .62) + (around * .55 + np.array([.040, .062, .058])) * k * .62
-    hot = np.minimum(np.maximum(a - 1.1, 0), 8)
+    a = a * (1 - k * .50) + (around * .50 + np.array([.022, .040, .036])) * k * .50
+    hot = np.minimum(np.maximum(a - 1.3, 0), 5)
     a = a + .10 * blur(hot, h * .006) + .09 * blur(hot, h * .022) + .06 * blur(hot, h * .08)
     a = filmic(a * exposure)
     a = np.where(a <= .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)
