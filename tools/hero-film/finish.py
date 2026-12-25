@@ -67,8 +67,29 @@ def temporal(path, radius=2):
         acc += k * s; ws += k
     return it(acc / ws), m
 
+def spray(path, a, m, per=150):
+    """additive aeroponic mist from the nozzles listed in camera.json, hidden by whatever is in front"""
+    d, b = os.path.split(path); n = int(b[:-4].rsplit('_', 1)[1]); J = json.load(open(os.path.join(d, 'camera.json')))
+    if not J.get('spray'): return a
+    h, w = m.shape[:2]; q = 3; H, W = h // q, w // q; F = J['lens'] / J['sensor'] * W; t = n / J['fps']
+    N = np.repeat(np.array(J['spray']), per, 0); s0, ang, wd = np.random.default_rng(3).random((3, len(N)))
+    u = (s0 + t * (.35 + .2 * wd)) % 1; sp = .17 * u ** .85 * np.sqrt(wd)
+    P = N[:, :3] + np.stack([N[:, 3] * (.03 + .17 * (1 - (1 - u) ** 2)), sp * np.sin(ang * 6.283), sp * np.cos(ang * 6.283) - .04 * u * u], -1)
+    C = np.linalg.inv(np.array(J['cams'][n - J['first']])); v = P @ C[:3, :3].T + C[:3, 3]; z = -v[:, 2]
+    dist = np.linalg.norm(v, axis=1); D = J['mist'][0] + m[:H * q:q, :W * q:q, 0] * (J['mist'][1] - J['mist'][0])
+    L = np.zeros((H, W)); al = np.clip(u / .08, 0, 1) * (1 - u); size = (.008 + .075 * u)
+    for k in np.nonzero(z > .25)[0]:
+        x, y, r = v[k, 0] / z[k] * F + W / 2, -v[k, 1] / z[k] * F + H / 2, max(size[k] / z[k] * F, 1.)
+        x0, x1, y0, y1 = max(int(x - r), 0), min(int(x + r) + 2, W), max(int(y - r), 0), min(int(y + r) + 2, H)
+        if x0 >= x1 or y0 >= y1: continue
+        yy, xx = np.ogrid[y0:y1, x0:x1]; g = np.clip(1 - np.sqrt((xx - x) ** 2 + (yy - y) ** 2) / r, 0, 1) ** 2
+        L[y0:y1, x0:x1] += g * al[k] * np.clip((D[y0:y1, x0:x1] - dist[k]) / .04 + .5, 0, 1)
+    L = np.asarray(Image.fromarray(L.astype(np.float32), 'F').resize((w, h), Image.BICUBIC)).clip(0)[..., None]
+    return a + (1 - np.exp(-.085 * L)) * np.array([.62, .72, .76])
+
 def grade(path, exposure=1.45):
-    a, m = temporal(path)
+    if 'inside' in os.path.basename(path): exposure = .95
+    a, m = temporal(path); a = spray(path, a, m)
     h = a.shape[0]
     # haze thickens with distance and takes on the light of its surroundings
     k = 1 - np.exp(-3.6 * m.clip(0, 1))

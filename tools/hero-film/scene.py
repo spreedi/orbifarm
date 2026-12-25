@@ -254,7 +254,7 @@ for i in range(LOOPS):
     for z in (-.4, 0, .4):
         white.rod(.012, cx, Y_BELT, z, cx, HEIGHT - .34, z, 10)
         for y in nozzle_y:
-            for d in (-1, 1): dark.rod(.013, cx + d * .012, y, z, cx + d * .042, y, z, 10, r1=.004)
+            for d in (-1, 1): dark.rod(.009, cx + d * .010, y, z, cx + d * .030, y, z, 10, r1=.004)
 for k in range(LOOPS + 1):
     x = ledX(k)
     for z in (-1, 1): steel.box(.022, LED_Y1 - LED_Y0 + .36, .022, x, (LED_Y1 + LED_Y0) / 2 + .16, z * (BELT_W / 2 - .01))
@@ -531,16 +531,24 @@ for x in (-1.62, 1.62):
 world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
 world.node_tree.nodes['Background'].inputs[0].default_value = (.05, .065, .07, 1)
 world.node_tree.nodes['Background'].inputs[1].default_value = .5
-world.mist_settings.start = 2; world.mist_settings.depth = 100; world.mist_settings.falloff = 'LINEAR'
+MIST0 = .2 if A.shot == 'inside' else 2
+world.mist_settings.start = MIST0; world.mist_settings.depth = 100; world.mist_settings.falloff = 'LINEAR'
 
 # ---- camera -----------------------------------------------------------------
+INSIDE_S, INSIDE_J = 8.4, 4           # length of the second shot, module it shows
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); col.objects.link(cam); scene.camera = cam
 def set_camera(t):
     u = t / SECONDS; w = 2 * math.pi * u; y = u * PITCH_Y
     if A.shot == 'film':     pos, tgt, lens, fs = (.55 + .22 * math.sin(w), y - 2.6, 1.95 + .10 * math.cos(w)), (-.55 + .3 * math.sin(w), y + 6, 3.0), 21, 2.8
+    elif A.shot == 'inside':                   # along the open side of a module, seedlings to harvest
+        e = u * SECONDS / INSIDE_S; e = e + .35 * math.sin(2 * math.pi * e) / (2 * math.pi) * -1
+        x = mix(-1.95, 2.45, e); y = mix(.92, 1.45, e); z = DEPTH / 2 + .86 - .10 * math.sin(math.pi * e)
+        o = np.array([-(AISLE + X_OUT), INSIDE_J * PITCH_Y, 0])
+        pos, tgt = (tuple(B(np.array(q)) + o) for q in ((x, y, z), (x + 1.1, y + mix(-.20, .05, e), 0)))
+        lens, fs = 19, 3.2
     cam.location = pos; d = Vector(tgt) - Vector(pos); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs
-    cam.data.dof.focus_distance = 6.0
+    cam.data.dof.focus_distance = 1.5 if A.shot == 'inside' else 6.0
 
 # ---- render -----------------------------------------------------------------
 W, H = map(int, A.size.split('x'))
@@ -562,7 +570,14 @@ cams = []
 for f in range(-4, N_FRAMES + 24):
     set_camera(f / FPS); bpy.context.view_layer.update()
     cams.append([list(row) for row in cam.matrix_world])
-json.dump(dict(first=-4, lens=cam.data.lens, sensor=cam.data.sensor_width, mist=[2, 100], cams=cams), open(os.path.join(A.out, 'camera.json'), 'w'))
+spray = []                                       # nozzles of the module shown from inside; finish.py draws the mist
+if A.shot == 'inside':
+    for i in range(LOOPS):
+        for z in (-.4, 0, .4):
+            for y in nozzle_y[nozzle_y < 3.4]:
+                q = B(np.array((loopX(i), y, z))) + np.array([-(AISLE + X_OUT), INSIDE_J * PITCH_Y, 0])
+                spray += [[*q, -1], [*q, 1]]
+json.dump(dict(spray=spray, fps=FPS, first=-4, lens=cam.data.lens, sensor=cam.data.sensor_width, mist=[MIST0, MIST0 + 100], cams=cams), open(os.path.join(A.out, 'camera.json'), 'w'))
 frames = []
 for part in A.frames.split(','):
     a, _, b = part.partition('-'); b, _, st = (b or a).partition(':'); frames += range(int(a), int(b) + 1, int(st or 1))
