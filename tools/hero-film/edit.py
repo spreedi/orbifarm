@@ -14,18 +14,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from finish import FONT
 
 FPS, D = 24, 20                      # dissolve length in frames
-CUTS = {                             # name: (width, crop x in hall, crop x in module, mark margin x, mark baseline, crf)
-    'hero-film':        (1920, 0, 0, 60, 990, 30),
-    'hero-film-mobile': (540, 285, 1000, 78, 960, 28),
+CUTS = {                             # name: (width, crop x in hall, crop x in module, mark size, mark margin x, mark baseline, crf)
+    'hero-film':        (1920, 0, 0, 43, 60, 990, 30),
+    'hero-film-mobile': (540, 285, 1000, 36, 66, 1022, 28),
 }
 
-def mark_png(path, w, h, mx, base):
+def mark_png(path, w, h, size, mx, base):
     """transparent OrbiFarm® wordmark, right edge mx from the right, on baseline base"""
-    s = 4; f, r = ImageFont.truetype(FONT, 43 * s), ImageFont.truetype(FONT, 16 * s)
+    s = 4; f, r = ImageFont.truetype(FONT, size * s), ImageFont.truetype(FONT, int(size * .37 * s))
     L = Image.new('L', (w * s, h * s), 0); d = ImageDraw.Draw(L)
     x = (w - mx) * s - d.textlength('OrbiFarm', f) - d.textlength('®', r)
     d.text((x, base * s), 'OrbiFarm', 255, f, 'ls')
-    d.text((x + d.textlength('OrbiFarm', f) + 4, (base - 23) * s), '®', 255, r, 'ls')
+    d.text((x + d.textlength('OrbiFarm', f) + 4, (base - size * .53) * s), '®', 255, r, 'ls')
     L = L.resize((w, h), Image.LANCZOS)
     sh = np.asarray(L.filter(ImageFilter.GaussianBlur(6)), np.float32) / 255 * .4
     m = np.asarray(L, np.float32) / 255 * .72
@@ -36,9 +36,9 @@ if __name__ == '__main__':
     hall, module, out = sys.argv[1:4]; os.makedirs(out, exist_ok=True)
     n1, n2 = len(glob.glob(f'{hall}/film_*.png')), len(glob.glob(f'{module}/inside_*.png'))
     total = n1 - 2 * D + n2
-    for name, (w, x1, x2, mx, base, crf) in CUTS.items():
+    for name, (w, x1, x2, size, mx, base, crf) in CUTS.items():
         mp4, mk = f'{out}/{name}.mp4', f'{out}/{name}-mark.png'
-        mark_png(mk, w, 1080, mx, base)
+        mark_png(mk, w, 1080, size, mx, base)
         tail = 'setpts=PTS-STARTPTS,settb=1/24,format=yuv444p'
         g = (f'[0]crop={w}:1080:{x1}:0,split[a][b];[a]trim=start_frame={D},{tail}[s1];[b]trim=end_frame={D},{tail}[s3];'
              f'[1]crop={w}:1080:{x2}:0,{tail}[s2];'
