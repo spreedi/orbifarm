@@ -87,9 +87,29 @@ def spray(path, a, m, per=150):
     L = np.asarray(Image.fromarray(L.astype(np.float32), 'F').resize((w, h), Image.BICUBIC)).clip(0)[..., None]
     return a + (1 - np.exp(-.085 * L)) * np.array([.62, .72, .76])
 
+def shutter(path, a, m, open_=.5, taps=9):
+    """motion blur of a half-open shutter, from depth and camera path (still scene)"""
+    d, b = os.path.split(path); J = json.load(open(os.path.join(d, 'camera.json'))); i = int(b[:-4].rsplit('_', 1)[1]) - J['first']
+    h, w = m.shape[:2]; F = J['lens'] / J['sensor'] * w; C = [np.array(c) for c in J['cams']]; i0, i1 = max(i - 1, 0), min(i + 1, len(C) - 1)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32); ray = np.stack([(xx + .5 - w / 2) / F, -(yy + .5 - h / 2) / F, -np.ones_like(xx)], -1)
+    P = ray / np.linalg.norm(ray, axis=-1, keepdims=True) * (J['mist'][0] + m * (J['mist'][1] - J['mist'][0]))
+    P = P @ C[i][:3, :3].T + C[i][:3, 3]
+    def proj(c):
+        N = np.linalg.inv(c); v = P @ N[:3, :3].T + N[:3, 3]; z = np.maximum(-v[..., 2], .05)
+        return np.stack([v[..., 0] / z, -v[..., 1] / z], -1) * F
+    V = (proj(C[i1]) - proj(C[i0])) / (i1 - i0) * open_
+    V *= np.minimum(1, h * .04 / np.maximum(np.linalg.norm(V, axis=-1, keepdims=True), 1e-3))   # cap very near objects
+    out = 0
+    for s in np.linspace(-.5, .5, taps):
+        x, y = np.rint(xx + V[..., 0] * s).astype(int).clip(0, w - 1), np.rint(yy + V[..., 1] * s).astype(int).clip(0, h - 1)
+        out = out + np.minimum(a[y, x], 8)
+    return out / taps
+
 def grade(path, exposure=1.45):
-    if 'inside' in os.path.basename(path): exposure = .95
+    inside = 'inside' in os.path.basename(path)
+    if inside: exposure = .95
     a, m = temporal(path); a = spray(path, a, m)
+    if inside: a = shutter(path, a, m)
     h = a.shape[0]
     # haze thickens with distance and takes on the light of its surroundings
     k = 1 - np.exp(-3.6 * m.clip(0, 1))

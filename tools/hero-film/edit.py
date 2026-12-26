@@ -15,8 +15,8 @@ from finish import FONT
 
 FPS, D = 24, 20                      # dissolve length in frames
 CUTS = {                             # name: (width, crop x in hall, crop x in module, mark margin x, mark baseline, crf)
-    'hero-film':        (1920, 0, 0, 60, 990, 25),
-    'hero-film-mobile': (540, 285, 690, 78, 960, 27),
+    'hero-film':        (1920, 0, 0, 60, 990, 30),
+    'hero-film-mobile': (540, 285, 1000, 78, 960, 28),
 }
 
 def mark_png(path, w, h, mx, base):
