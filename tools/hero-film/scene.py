@@ -534,10 +534,14 @@ world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
 world.node_tree.nodes['Background'].inputs[0].default_value = dict(night=(.065, .06, .05, 1), day=(.5, .6, .7, 1), dusk=(.10, .07, .06, 1))[A.mood]
 world.node_tree.nodes['Background'].inputs[1].default_value = dict(night=.9, day=.35, dusk=1.3)[A.mood]
 if A.mood == 'dusk':                   # low sun through the glazed far gable
-    s = bpy.data.lights.new('sun', 'SUN'); s.energy = 7; s.angle = .02; s.color = (1, .55, .25)
+    s = bpy.data.lights.new('sun', 'SUN'); s.energy = 5.5; s.angle = .02; s.color = (1, .55, .25)
     so = bpy.data.objects.new('sun', s); so.rotation_euler = Vector((.05, -1, -.055)).to_track_quat('-Z', 'Y').to_euler(); col.objects.link(so)
-    g = mesh_obj('gable', [(-14, 101, 0), (14, 101, 0), (14, 101, 11), (-14, 101, 11)], [(0, 1, 2, 3)], material('gable', emit=((1, .52, .23), 2.6))[0])
+    g = mesh_obj('gable', [(-14, 101, 0), (14, 101, 0), (14, 101, 11), (-14, 101, 11)], [(0, 1, 2, 3)], material('gable', emit=((1, .52, .23), 2))[0])
     g.visible_shadow = False
+    k = bpy.data.lights.new('fill', 'AREA'); k.shape = 'RECTANGLE'; k.size, k.size_y = 5, 12; k.energy = 420; k.color = (1, .80, .60)
+    FILL = bpy.data.objects.new('fill', k); FILL.visible_camera = FILL.visible_glossy = False; col.objects.link(FILL)   # soft light over the robots, follows the camera
+    for n in bpy.data.materials['floor'].node_tree.nodes:
+        if n.type == 'MAP_RANGE' and n.outputs[0].links[0].to_socket.name == 'Roughness': n.inputs['To Min'].default_value, n.inputs['To Max'].default_value = .36, .62
 MIST0 = .2 if A.shot == 'inside' else 2
 world.mist_settings.start = MIST0; world.mist_settings.depth = 100; world.mist_settings.falloff = 'LINEAR'
 
@@ -552,6 +556,7 @@ def set_camera(t):
         o = np.array([-(AISLE + X_OUT), INSIDE_J * PITCH_Y, 0])
         q, l = (mix(-.72, -.42, e), .74, DEPTH / 2 + 1.05), (mix(.28, .58, e), .56, 0)
         pos, tgt = (tuple(B(np.array(v)) + o) for v in (q, l)); lens, fs = 21, 4
+    if A.mood == 'dusk': FILL.location = (0, u * PITCH_Y + 3, 9.3)
     cam.location = pos; d = Vector(tgt) - Vector(pos); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs
     cam.data.dof.focus_distance = 1.7 if A.shot == 'inside' else 6.0
