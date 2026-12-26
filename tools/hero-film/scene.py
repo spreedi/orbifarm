@@ -550,7 +550,7 @@ def set_camera(t):
     elif A.shot == 'inside':                   # almost still, so that the belt is what moves
         e = smooth(-.25, 1.25, u * SECONDS / INSIDE_S)
         o = np.array([-(AISLE + X_OUT), INSIDE_J * PITCH_Y, 0])
-        q, l = (mix(-.55, -.05, e), mix(.80, 1.30, e), DEPTH / 2 + 1.25), (mix(.55, .85, e), mix(.72, 1.45, e), 0)
+        q, l = (mix(-.72, -.42, e), .74, DEPTH / 2 + 1.05), (mix(.28, .58, e), .56, 0)
         pos, tgt = (tuple(B(np.array(v)) + o) for v in (q, l)); lens, fs = 21, 4
     cam.location = pos; d = Vector(tgt) - Vector(pos); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs
