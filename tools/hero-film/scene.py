@@ -23,11 +23,12 @@ ap.add_argument('--shot', default='film')
 ap.add_argument('--size', default='1920x1080')
 ap.add_argument('--spp', type=int, default=48)
 ap.add_argument('--threads', type=int, default=0)
+ap.add_argument('--mood', default='night', choices=('night', 'day', 'dusk'))
 A = ap.parse_args(sys.argv[1:])
 
 FPS, SECONDS = 24, 16
 N_FRAMES = FPS * SECONDS
-BELT_ROWS = 2                      # belt rows per film loop
+BELT_ROWS = 6 if A.shot == 'film' else 26      # belt rows per 16 s; the module shot is about the moving belt
 
 # ---- module (metres, x along the belt, y up, z across) ----------------------
 LOOPS, HEIGHT, DEPTH, R_TOP, LOOP_W = 6, 8.0, 1.25, 0.255, 0.92
@@ -119,9 +120,9 @@ STEEL = material('steel', (.42, .44, .45), .9, .34)[0]
 DARK = material('dark', (.03, .034, .036), .5, .42)[0]
 WHITE = material('white', (.72, .74, .74), 0, .38)[0]
 ACCENT = material('accent', (0, .39, .085), 0, .38)[0]
-LED = material('led', (1, 1, 1), emit=((1, .80, .88), 30))[0]
-CEIL = material('ceiling', (.022, .026, .025), 0, .8)[0]
-STRIP = material('strip', emit=((.90, .95, 1), 75))[0]
+LED = material('led', (1, 1, 1), emit=((1, .80, .62), 30))[0]
+CEIL = material('ceiling', (.55, .56, .54) if A.mood == 'day' else (.022, .026, .025), 0, .8)[0]
+SKY = material('sky', emit=((.93, .97, 1), 5.5))[0]                # roof glazing, day only
 ROOT = material('root', (.80, .72, .56), 0, .8)[0]
 
 def leaf_material():
@@ -403,9 +404,10 @@ def row_batches(ids, scale, t):
     pos = np.stack([p[:, 0] + ax[:, 0] * BELT_T / 2, p[:, 1] + ax[:, 1] * BELT_T / 2, (l + .5) * LANE_W - BELT_W / 2], -1)
     return plant_batches(r * LANES + l, pos, ax, pos_r / ROWS, np.repeat(scale, LANES), t), p, ax, pos_r, l
 
+G2 = -.68 + .0325 * BELT_ROWS          # the belt has moved on by the second stroke
 # wrist path over one robot cycle: (cycle, x from the belt end, height)
 KEYS = np.array([(0, .95, 1.0), (.08, .12, .45), (.12, .12, .06), (.16, .12, .55), (.21, .95, .60), (.25, .95, .10), (.29, .95, .62),
-                 (.34, -.62, .50), (.38, -.62, .06), (.42, -.62, .55), (.49, .95, .62), (.53, .95, .10), (.57, .95, 1.0), (1, .95, 1.0)])
+                 (.34, G2, .50), (.38, G2, .06), (.42, G2, .55), (.49, .95, .62), (.53, .95, .10), (.57, .95, 1.0), (1, .95, 1.0)])
 def wrist(u):
     i = min(np.searchsorted(KEYS[:, 0], u, side='right') - 1, len(KEYS) - 2)
     return KEYS[i, 1:] + (KEYS[i + 1, 1:] - KEYS[i, 1:]) * smooth(KEYS[i, 0], KEYS[i + 1, 0], u)
@@ -426,7 +428,7 @@ def update_plants(t):
             tj, i0 = front(sd, j)
             lim = i0 - 6 * sum(t >= tj + g * SECONDS for g in GRAB)
             ids = np.arange(first, ROWS - shift); scale = np.where(ids <= lim, 1., 0.)
-            if t < tj: scale = np.maximum(scale, 1 - smooth(0, 1, ids + belt - BUFFER))
+            if tj > 12 / BELT_ROWS * SECONDS: scale = np.maximum(scale, 1 - smooth(0, 1, ids + belt - BUFFER))
             m = (scale > .02) & (ids + belt < ROWS); o.hide_render = not m.any()
             if m.any(): scatter(row_batches(ids[m], scale[m], t)[0], 'table', LEAF, o)
         update_robot(sd, t)
@@ -515,10 +517,10 @@ hd.box(30, .1, PITCH_Y, 0, H_CEIL + .4, 0)
 for y in (H_CEIL - .5, H_CEIL + .2): hs.box(30, .1, .1, 0, y, 0)
 for i in range(-10, 10):
     hs.rod(.03, i * 1.5, H_CEIL - .5 if i % 2 else H_CEIL + .2, 0, (i + 1) * 1.5, H_CEIL + .2 if i % 2 else H_CEIL - .5, 0, 8)
-for x in (-1.15, 1.15):
-    hl.box(.09, .03, PITCH_Y * .8, x, H_CEIL - .75, PITCH_Y / 2); hd.box(.14, .06, PITCH_Y * .84, x, H_CEIL - .70, PITCH_Y / 2)
+if A.mood == 'day':                    # two bands of roof glazing instead of lamps
+    for x in (-2.6, 2.6): hl.box(3.2, .02, PITCH_Y * .94, x, H_CEIL + .33, 0)
 for x in (-15, 15): hd.box(.1, 13, PITCH_Y, x, 5.5, 0)
-hs.obj('truss', material('truss', (.10, .11, .11), .3, .5)[0], HALL); hd.obj('ceil', CEIL, HALL); hl.obj('strip', STRIP, HALL)
+hs.obj('truss', material('truss', (.10, .11, .11), .3, .5)[0], HALL); hd.obj('ceil', CEIL, HALL); A.mood == 'day' and hl.obj('sky', SKY, HALL)
 for n in range(-3, N_AHEAD + 2): instance(HALL, (0, n * PITCH_Y, 0))
 mesh_obj('floor', [(-14, -12, 0), (14, -12, 0), (14, 112, 0), (-14, 112, 0)], [(0, 1, 2, 3)], FLOOR)
 LINE = material('line', (.62, .65, .63), 0, .5)[0]
@@ -529,26 +531,30 @@ for x in (-1.62, 1.62):
     mesh_obj('line', [(x - .035, -12, .002), (x + .035, -12, .002), (x + .035, 112, .002), (x - .035, 112, .002)], [(0, 1, 2, 3)], LINE)
 
 world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
-world.node_tree.nodes['Background'].inputs[0].default_value = (.05, .065, .07, 1)
-world.node_tree.nodes['Background'].inputs[1].default_value = .5
+world.node_tree.nodes['Background'].inputs[0].default_value = dict(night=(.065, .06, .05, 1), day=(.5, .6, .7, 1), dusk=(.10, .07, .06, 1))[A.mood]
+world.node_tree.nodes['Background'].inputs[1].default_value = dict(night=.9, day=.35, dusk=1.3)[A.mood]
+if A.mood == 'dusk':                   # low sun through the glazed far gable
+    s = bpy.data.lights.new('sun', 'SUN'); s.energy = 7; s.angle = .02; s.color = (1, .55, .25)
+    so = bpy.data.objects.new('sun', s); so.rotation_euler = Vector((.05, -1, -.055)).to_track_quat('-Z', 'Y').to_euler(); col.objects.link(so)
+    g = mesh_obj('gable', [(-14, 101, 0), (14, 101, 0), (14, 101, 11), (-14, 101, 11)], [(0, 1, 2, 3)], material('gable', emit=((1, .52, .23), 2.6))[0])
+    g.visible_shadow = False
 MIST0 = .2 if A.shot == 'inside' else 2
 world.mist_settings.start = MIST0; world.mist_settings.depth = 100; world.mist_settings.falloff = 'LINEAR'
 
 # ---- camera -----------------------------------------------------------------
-INSIDE_S, INSIDE_J = 8.4, 4           # length of the second shot, module it shows
+INSIDE_S, INSIDE_J = 9.5, 4           # length of the second shot, module it shows
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); col.objects.link(cam); scene.camera = cam
 def set_camera(t):
     u = t / SECONDS; w = 2 * math.pi * u; y = u * PITCH_Y
     if A.shot == 'film':     pos, tgt, lens, fs = (.55 + .22 * math.sin(w), y - 2.6, 1.95 + .10 * math.cos(w)), (-.55 + .3 * math.sin(w), y + 6, 3.0), 21, 2.8
-    elif A.shot == 'inside':                   # along the open side of a module, seedlings to harvest
-        e = u * SECONDS / INSIDE_S; e = e + .35 * math.sin(2 * math.pi * e) / (2 * math.pi) * -1
-        x = mix(-1.95, 2.45, e); y = mix(.92, 1.45, e); z = DEPTH / 2 + .86 - .10 * math.sin(math.pi * e)
+    elif A.shot == 'inside':                   # almost still, so that the belt is what moves
+        e = smooth(-.25, 1.25, u * SECONDS / INSIDE_S)
         o = np.array([-(AISLE + X_OUT), INSIDE_J * PITCH_Y, 0])
-        pos, tgt = (tuple(B(np.array(q)) + o) for q in ((x, y, z), (x + 1.1, y + mix(-.20, .05, e), 0)))
-        lens, fs = 19, 3.2
+        q, l = (mix(-.55, -.05, e), mix(.80, 1.30, e), DEPTH / 2 + 1.25), (mix(.55, .85, e), mix(.72, 1.45, e), 0)
+        pos, tgt = (tuple(B(np.array(v)) + o) for v in (q, l)); lens, fs = 21, 4
     cam.location = pos; d = Vector(tgt) - Vector(pos); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs
-    cam.data.dof.focus_distance = 1.5 if A.shot == 'inside' else 6.0
+    cam.data.dof.focus_distance = 1.7 if A.shot == 'inside' else 6.0
 
 # ---- render -----------------------------------------------------------------
 W, H = map(int, A.size.split('x'))
@@ -577,7 +583,7 @@ if A.shot == 'inside':
             for y in nozzle_y[nozzle_y < 3.4]:
                 q = B(np.array((loopX(i), y, z))) + np.array([-(AISLE + X_OUT), INSIDE_J * PITCH_Y, 0])
                 spray += [[*q, -1], [*q, 1]]
-json.dump(dict(spray=spray, fps=FPS, first=-4, lens=cam.data.lens, sensor=cam.data.sensor_width, mist=[MIST0, MIST0 + 100], cams=cams), open(os.path.join(A.out, 'camera.json'), 'w'))
+json.dump(dict(spray=spray, belt=[BELT_ROWS * PITCH / SECONDS], fps=FPS, first=-4, lens=cam.data.lens, sensor=cam.data.sensor_width, mist=[MIST0, MIST0 + 100], mood=A.mood, cams=cams), open(os.path.join(A.out, 'camera.json'), 'w'))
 frames = []
 for part in A.frames.split(','):
     a, _, b = part.partition('-'); b, _, st = (b or a).partition(':'); frames += range(int(a), int(b) + 1, int(st or 1))

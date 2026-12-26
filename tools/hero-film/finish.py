@@ -105,8 +105,11 @@ def shutter(path, a, m, open_=.5, taps=9):
         out = out + np.minimum(a[y, x], 8)
     return out / taps
 
-def grade(path, exposure=1.45):
+def grade(path):
     inside = 'inside' in os.path.basename(path)
+    mood = json.load(open(os.path.join(os.path.dirname(path), 'camera.json'))).get('mood', 'night')
+    exposure, haze, shade = dict(night=(2.0, (.030, .034, .026), (.004, .004, -.004)), day=(1.15, (.040, .046, .046), (-.004, .003, .004)),
+                                 dusk=(1.65, (.060, .040, .022), (.006, .002, -.004)))[mood]
     if inside: exposure = .95
     a, m = temporal(path); a = spray(path, a, m)
     if inside: a = shutter(path, a, m)
@@ -114,14 +117,14 @@ def grade(path, exposure=1.45):
     # haze thickens with distance and takes on the light of its surroundings
     k = 1 - np.exp(-3.6 * m.clip(0, 1))
     around = blur(np.minimum(a, 3), h * .09)
-    a = a * (1 - k * .50) + (around * .50 + np.array([.022, .040, .036])) * k * .50
+    a = a * (1 - k * .50) + (around * .50 + np.array(haze)) * k * .50
     hot = np.minimum(np.maximum(a - 1.3, 0), 5)
     a = a + .10 * blur(hot, h * .006) + .09 * blur(hot, h * .022) + .06 * blur(hot, h * .08)
     a = filmic(a * exposure)
     a = np.where(a <= .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)
     lum = a @ np.array([.2126, .7152, .0722]); l = lum[..., None]
     a = l + (a - l) * 1.10                          # a little more colour
-    a += (1 - l) ** 3 * np.array([-.006, .006, .004])   # cool shadows
+    a += (1 - l) ** 3 * np.array(shade)   # tinted shadows
     yy, xx = np.mgrid[-1:1:a.shape[0] * 1j, -1:1:a.shape[1] * 1j]
     return a * (1 - .28 * np.clip((xx ** 2 + yy ** 2) / 2, 0, 1) ** 1.5)[..., None]
 
