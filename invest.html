@@ -128,19 +128,27 @@ section { overflow: visible; }
 .hero-bg video {
   width: 100%; height: 100%;
   object-fit: cover;
-  object-position: center 30%;
-  opacity: 0.6;
-  filter: brightness(0.85);
+  background: url('images/hero-film.webp') center / cover;
 }
 .hero-overlay {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-  background: linear-gradient(180deg, rgba(8,13,10,0.3) 0%, rgba(8,13,10,0.15) 35%, rgba(8,13,10,0.25) 55%, rgba(8,13,10,0.85) 78%, rgba(8,13,10,1) 90%, rgba(8,13,10,1) 100%);
+  background: radial-gradient(ellipse 58% 52% at 50% 52%, rgba(8,13,10,0.78) 0%, rgba(8,13,10,0.55) 50%, rgba(8,13,10,0.12) 100%),
+              linear-gradient(180deg, rgba(8,13,10,0.35) 0%, transparent 25%, transparent 92%, rgba(8,13,10,1) 100%);
+}
+@media (min-width: 601px) and (orientation: portrait) {
+  .hero-bg video { object-position: 18% center; background-position: 18% center; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .hero-bg video { background-image: url('images/hero-film-mobile.webp'); }
+  .hero-overlay {
+    background: linear-gradient(180deg, rgba(8,13,10,0.45) 0%, rgba(8,13,10,0.7) 22%, rgba(8,13,10,0.7) 72%, rgba(8,13,10,0.15) 88%, transparent 95%, rgba(8,13,10,1) 100%);
+  }
 }
 .hero-inner { position: relative; z-index: 1; max-width: 700px; margin: 0 auto; }
 .hero h1 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 800; line-height: 1.15; margin-bottom: 20px; }
 .hero .highlight { background: linear-gradient(135deg, var(--accent), #66ffa6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
 .hero-badge { display: inline-block; padding: 6px 18px; border: 1px solid var(--border-accent); border-radius: 20px; font-size: 0.8rem; color: var(--accent); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 20px; background: var(--accent-glow); }
-.hero p { color: var(--text-muted); max-width: 660px; margin: 0 auto 36px; font-size: 1.05rem; line-height: 1.7; }
+.hero p { color: rgba(232,240,235,0.88); max-width: 660px; margin: 0 auto 36px; font-size: 1.05rem; line-height: 1.7; }
 
 /* BUTTONS */
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 14px 28px; border-radius: 10px; font-size: 1rem; font-weight: 600; border: none; cursor: pointer; transition: all var(--transition); font-family: var(--font); text-decoration: none; }
@@ -261,8 +269,9 @@ section p { color: var(--text-muted); }
 <!-- HERO -->
 <section class="hero">
   <div class="hero-bg">
-    <video autoplay muted loop playsinline preload="metadata" poster="images/og-image.jpg" aria-label="OrbiFarm® patented conveyor-based TCEA production system in operation">
-      <source src="images/hero-video.mp4" type="video/mp4">
+    <video autoplay muted loop playsinline preload="auto" aria-label="OrbiFarm® patented conveyor-based TCEA production system in operation">
+      <source src="images/hero-film-mobile.mp4" type="video/mp4" media="(max-width: 600px) and (orientation: portrait)">
+      <source src="images/hero-film.mp4" type="video/mp4">
       Your browser does not support the video tag.
     </video>
   </div>
@@ -417,6 +426,16 @@ section p { color: var(--text-muted); }
 </footer>
 
 <script>
+// ==================== REDUCED MOTION: HERO VIDEO ====================
+(function () {
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const v = document.querySelector('.hero-bg video');
+  if (!v) return;
+  const apply = () => { if (mq.matches) { v.removeAttribute('autoplay'); v.pause(); } else { v.play().catch(() => {}); } };
+  apply();
+  mq.addEventListener('change', apply);
+})();
+
 const LANG = {
   en: {
     "nav.back": "Back to Website", "nav.pitchDeck": "Pitch Deck", "nav.investNow": "Investor Access",

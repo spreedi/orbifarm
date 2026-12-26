@@ -253,12 +253,21 @@ img { max-width: 100%; display: block; }
 .hero-bg video {
   width: 100%; height: 100%;
   object-fit: cover;
-  opacity: 0.6;
-  filter: brightness(0.85);
+  background: url('images/hero-film.webp') center / cover;
 }
 .hero-overlay {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-  background: linear-gradient(180deg, rgba(8,13,10,0.3) 0%, rgba(8,13,10,0.15) 35%, rgba(8,13,10,0.25) 55%, rgba(8,13,10,0.85) 78%, rgba(8,13,10,1) 90%, rgba(8,13,10,1) 100%);
+  background: radial-gradient(ellipse 58% 52% at 50% 52%, rgba(8,13,10,0.78) 0%, rgba(8,13,10,0.55) 50%, rgba(8,13,10,0.12) 100%),
+              linear-gradient(180deg, rgba(8,13,10,0.35) 0%, transparent 25%, transparent 92%, rgba(8,13,10,1) 100%);
+}
+@media (min-width: 601px) and (orientation: portrait) {
+  .hero-bg video { object-position: 18% center; background-position: 18% center; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .hero-bg video { background-image: url('images/hero-film-mobile.webp'); }
+  .hero-overlay {
+    background: linear-gradient(180deg, rgba(8,13,10,0.45) 0%, rgba(8,13,10,0.7) 22%, rgba(8,13,10,0.7) 72%, rgba(8,13,10,0.15) 88%, transparent 95%, rgba(8,13,10,1) 100%);
+  }
 }
 .hero-inner {
   max-width: var(--max-w);
@@ -280,8 +289,9 @@ img { max-width: 100%; display: block; }
 }
 .hero h1 { font-size: clamp(2.2rem, 4vw, 3.2rem); font-weight: 800; line-height: 1.1; margin-bottom: 20px; letter-spacing: -0.02em; }
 .hero h1 .highlight { background: linear-gradient(135deg, var(--accent), #66ffa6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-.hero p { font-size: clamp(1rem, 1.5vw, 1.15rem); color: var(--text-muted); margin-bottom: 36px; line-height: 1.7; }
+.hero p { font-size: clamp(1rem, 1.5vw, 1.15rem); color: rgba(232,240,235,0.88); margin-bottom: 36px; line-height: 1.7; }
 .hero-buttons { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.hero-buttons .btn-outline:not(:hover) { background-color: rgba(8,13,10,0.55); border-color: rgba(232,240,235,0.35); }
 .btn {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 14px 28px; border-radius: 10px; font-size: 1rem;
@@ -826,8 +836,9 @@ section { padding: 100px 24px; }
 <!-- ==================== HERO ==================== -->
 <section class="hero" id="hero">
   <div class="hero-bg">
-    <video autoplay muted loop playsinline preload="metadata" poster="images/og-image.jpg">
-      <source src="images/hero-video.mp4" type="video/mp4">
+    <video autoplay muted loop playsinline preload="auto">
+      <source src="images/hero-film-mobile.mp4" type="video/mp4" media="(max-width: 600px) and (orientation: portrait)">
+      <source src="images/hero-film.mp4" type="video/mp4">
     </video>
   </div>
   <div class="hero-overlay"></div>
@@ -1933,11 +1944,6 @@ document.getElementById('calcPlant').addEventListener('change', function() {
 // ==================== MOBILE MENU ====================
 function toggleMenu() { document.getElementById('navLinks').classList.toggle('open'); }
 document.querySelectorAll('.nav-links a').forEach(a => { a.addEventListener('click', () => { document.getElementById('navLinks').classList.remove('open'); }); });
-
-// ==================== VIDEO AUTOPLAY FALLBACK ====================
-// Video currently hidden (display:none) — re-enable when logo-free video is available
-// const heroVideo = document.querySelector('.hero-bg video');
-// if (heroVideo) { heroVideo.play().catch(() => {}); document.addEventListener('scroll', function startVid() { heroVideo.play().catch(() => {}); document.removeEventListener('scroll', startVid); }, { once: true }); }
 
 // ==================== REDUCED MOTION: HERO VIDEO ====================
 (function () {
