@@ -1,10 +1,10 @@
 """Cut the finished shots into the two looping hero films.
 
-python edit.py HALL_DIR MODULE_DIR CLOSE_DIR OUT_DIR [name]
+python edit.py HALL_DIR MODULE_DIR CLOSE_DIR WIDE_DIR OUT_DIR [name]
 PNG frames from finish.py --no-mark: film_####.png (hall), inside_####.png (module) and
-film_####.png of the shot rendered with --close (robot and belts, for the portrait layout)
+film_####.png of the shots rendered with --close (robot and belts, portrait) and --close --wide (desktop)
 
-hero-film.mp4         1920x1080  hall -> module
+hero-film.mp4         1920x1080  hall -> module -> wide close-up
 hero-film-mobile.mp4  1080x830   module -> close-up; stands above the text on phones and portrait tablets
 Each dissolves back into its own first frames. The film starts after those frames, so the last
 picture runs straight into the first one. A WebP poster is written for each.
@@ -17,7 +17,7 @@ from finish import FONT
 
 FPS, D = 24, 20                      # dissolve length in frames
 CUTS = {                             # name: size, ((shot, crop w:h:x:y), ...), mark size, mark margin x, mark baseline, crf
-    'hero-film':        ((1920, 1080), (('hall', '1920:1080:0:0'), ('module', '1920:1080:0:0')), 43, 60, 990, 30),
+    'hero-film':        ((1920, 1080), (('hall', '1920:1080:0:0'), ('module', '1920:1080:0:0'), ('wide', '1920:1080:0:0')), 43, 60, 990, 30),
     'hero-film-mobile': ((1080, 830), (('module', '1404:1079:270:1'), ('close', '1080:830:0:0')), 48, 46, 654, 30),
 }
 
@@ -35,21 +35,23 @@ def mark_png(path, w, h, size, mx, base):
     Image.fromarray((np.dstack([c, c, c, a]) * 255 + .5).astype(np.uint8), 'RGBA').save(path)
 
 if __name__ == '__main__':
-    dirs = dict(zip(('hall', 'module', 'close'), sys.argv[1:4])); out = sys.argv[4]; os.makedirs(out, exist_ok=True)
+    dirs = dict(zip(('hall', 'module', 'close', 'wide'), sys.argv[1:5])); out = sys.argv[5]; os.makedirs(out, exist_ok=True)
     shots = {k: sorted(glob.glob(f'{d}/*_[0-9][0-9][0-9][0-9].png')) for k, d in dirs.items()}
     for name, ((w, h), parts, size, mx, base, crf) in CUTS.items():
-        if len(sys.argv) > 5 and name != sys.argv[5]: continue
+        if len(sys.argv) > 6 and name != sys.argv[6]: continue
         mp4, mk = f'{out}/{name}.mp4', f'{out}/{name}-mark.png'
         mark_png(mk, w, h, size, mx, base)
-        n1, n2 = (len(shots[k]) for k, _ in parts); total = n1 - 2 * D + n2
+        n = [len(shots[k]) for k, _ in parts]
         fit = [f'crop={c},scale={w}:{h}:flags=lanczos' for _, c in parts]; tail = 'setpts=PTS-STARTPTS,settb=1/24,format=yuv444p'
-        g = (f'[0]{fit[0]},split[a][b];[a]trim=start_frame={D},{tail}[s1];[b]trim=end_frame={D},{tail}[s3];[1]{fit[1]},{tail}[s2];'
-             f'[s1][s2]xfade=duration={D / FPS}:offset={(n1 - 2 * D) / FPS}[m];'
-             f'[m][s3]xfade=duration={D / FPS}:offset={(total - D) / FPS}[f];'
-             f'[f][2]overlay=format=auto,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p')
+        g = f'[0]{fit[0]},split[a][b];[a]trim=start_frame={D},{tail}[m0];[b]trim=end_frame={D},{tail}[s{len(parts)}];'
+        g += ''.join(f'[{i}]{fit[i]},{tail}[s{i}];' for i in range(1, len(parts)))
+        total = n[0] - D                                 # each shot, and at the end the first frames again, dissolves in over D frames
+        for i, more in enumerate(n[1:] + [D], 1):
+            g += f'[m{i - 1}][s{i}]xfade=duration={D / FPS}:offset={(total - D) / FPS}[m{i}];'; total += more - D
+        g += f'[m{len(parts)}][{len(parts)}]overlay=format=auto,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
         src = []
         for k, _ in parts:
-            stem, n = shots[k][0][:-4].rsplit('_', 1); src += ['-framerate', str(FPS), '-start_number', str(int(n)), '-i', f'{stem}_%04d.png']
+            stem, first = shots[k][0][:-4].rsplit('_', 1); src += ['-framerate', str(FPS), '-start_number', str(int(first)), '-i', f'{stem}_%04d.png']
         subprocess.run(['ffmpeg', '-v', 'error', '-y', *src, '-i', mk, '-filter_complex', g,
                         '-c:v', 'libx264', '-preset', 'veryslow', '-crf', str(crf), '-profile:v', 'high', '-r', str(FPS),
                         '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
