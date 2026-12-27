@@ -24,6 +24,7 @@ ap.add_argument('--size', default='1920x1080')
 ap.add_argument('--spp', type=int, default=48)
 ap.add_argument('--threads', type=int, default=0)
 ap.add_argument('--mood', default='night', choices=('night', 'day', 'dusk'))
+ap.add_argument('--close', action='store_true')      # film shot for phones: robot and belts close up
 A = ap.parse_args(sys.argv[1:])
 
 FPS, SECONDS = 24, 16
@@ -551,7 +552,8 @@ cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); col.objects.link
 def set_camera(t):
     u = t / SECONDS; w = 2 * math.pi * u; y = u * PITCH_Y
     if A.shot == 'film':     pos, tgt, lens, fs = (.55 + .22 * math.sin(w), y - 2.6, 1.95 + .10 * math.cos(w)), (-.55 + .3 * math.sin(w), y + 6, 3.0), 21, 2.8
-    elif A.shot == 'inside':                   # almost still, so that the belt is what moves
+    if A.close:              pos, tgt, lens, fs = (1.25, y, 2.75), (-3.5, y + 3.15, 2.05), 33, 2.8
+    if A.shot == 'inside':                   # almost still, so that the belt is what moves
         e = smooth(-.25, 1.25, u * SECONDS / INSIDE_S)
         o = np.array([-(AISLE + X_OUT), INSIDE_J * PITCH_Y, 0])
         q, l = (mix(-.72, -.42, e), .74, DEPTH / 2 + 1.05), (mix(.28, .58, e), .56, 0)
@@ -559,7 +561,7 @@ def set_camera(t):
     if A.mood == 'dusk': FILL.location = (0, u * PITCH_Y + 3, 9.3)
     cam.location = pos; d = Vector(tgt) - Vector(pos); cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens; cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = fs
-    cam.data.dof.focus_distance = 1.7 if A.shot == 'inside' else 6.0
+    cam.data.dof.focus_distance = 1.7 if A.shot == 'inside' else 4.8 if A.close else 6.0
 
 # ---- render -----------------------------------------------------------------
 W, H = map(int, A.size.split('x'))
