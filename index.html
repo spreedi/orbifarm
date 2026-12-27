@@ -260,12 +260,10 @@ img { max-width: 100%; display: block; }
   background: radial-gradient(ellipse 58% 52% at 50% 52%, rgba(46,26,8,0.80) 0%, rgba(34,20,8,0.56) 50%, rgba(12,10,8,0.10) 100%),
               linear-gradient(180deg, rgba(8,13,10,0.35) 0%, transparent 25%, transparent 92%, rgba(8,13,10,1) 100%);
 }
-@media (min-width: 601px) and (orientation: portrait) {
-  .hero-bg video { object-position: 18% center; background-position: 18% center; }
-}
-@media (max-width: 600px) and (orientation: portrait) {
-  /* phones: the film stands free above the text instead of behind it */
+@media (max-width: 1080px) and (orientation: portrait) {
+  /* phones and portrait tablets: the film stands free above the text instead of behind it */
   .hero.hero { --film: min(77vw, 40vh); --film: min(77vw, 40svh); min-height: 0; align-items: flex-start; padding: calc(64px + var(--film) - 8px) 20px 48px; }
+  @media (min-width: 601px) { .hero.hero { --film: min(77vw, 52vh); } }
   .hero-bg video { position: absolute; top: 64px; left: 0; height: var(--film); background-image: url('images/hero-film-mobile.webp'); }
   .hero-overlay { background: linear-gradient(180deg, transparent calc(24px + var(--film)), var(--bg-dark) calc(64px + var(--film))); }
 }
@@ -840,7 +838,7 @@ section { padding: 100px 24px; }
 <section class="hero" id="hero">
   <div class="hero-bg">
     <video autoplay muted loop playsinline preload="auto">
-      <source src="images/hero-film-mobile.mp4" type="video/mp4" media="(max-width: 600px) and (orientation: portrait)">
+      <source src="images/hero-film-mobile.mp4" type="video/mp4" media="(max-width: 1080px) and (orientation: portrait)">
       <source src="images/hero-film.mp4" type="video/mp4">
     </video>
   </div>
