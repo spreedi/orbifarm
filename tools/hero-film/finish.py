@@ -40,6 +40,7 @@ def sample(img, x, y):
         out = out + wy[j] * r
     return out
 
+AISLE, LIMIT = 5.0, .025          # robots work within this distance of the middle of the hall (m)
 def temporal(path, radius=2):
     """Average a frame with its neighbours, reprojected with depth and camera path.
     Whatever does not match (robots, disocclusions) keeps the current frame."""
@@ -50,6 +51,7 @@ def temporal(path, radius=2):
     dist = J['mist'][0] + m[..., 0] * (J['mist'][1] - J['mist'][0])
     P = ray / np.linalg.norm(ray, axis=-1, keepdims=True) * dist[..., None]
     M = cam(n); P = P @ M[:3, :3].T + M[:3, 3]
+    aisle = (np.abs(P[..., :1]) < AISLE) * (stem == 'film')
     t = lambda x: x / (1 + x.max(-1, keepdims=True))          # compare and average in a compressed range
     it = lambda x: x / np.maximum(1 - x.max(-1, keepdims=True), 1e-3)
     c = t(a); acc, ws = c.copy(), np.ones((h, w, 1))
@@ -61,9 +63,15 @@ def temporal(path, radius=2):
         b, mb = load(q); s = sample(t(b), x, y).clip(0, .999)
         # same surface in both frames? (keeps moving robot arms from leaving ghosts)
         zi, zj = np.clip(np.rint(y).astype(int), 0, h - 1), np.clip(np.rint(x).astype(int), 0, w - 1)
+        ok = ((x > 0) & (x < w - 1) & (y > 0) & (y < h - 1))[..., None]
         db = J['mist'][0] + mb[zi, zj] * (J['mist'][1] - J['mist'][0]); dv = np.linalg.norm(v, axis=-1, keepdims=True)
         diff = np.abs(s - c).max(-1, keepdims=True)
-        k = np.exp(-(diff / .10) ** 2 - ((db - dv) / (.035 * dv)) ** 2) * ((x > 0) & (x < w - 1) & (y > 0) & (y < h - 1))[..., None]
+        # in the robots' space, small differences that hang together over an area are motion too
+        # (white arm over white arm); noise averages out
+        e = np.stack([np.asarray(Image.fromarray(np.where(ok, s - c, 0)[..., i].astype(np.float32), 'F').resize((w // 4, h // 4), Image.BOX)) for i in range(3)], -1)
+        e = Image.fromarray((np.abs(e).max(-1) * 1000).clip(0, 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1))
+        e = np.asarray(e.resize((w, h), Image.BILINEAR), np.float32)[..., None] / 1000
+        k = np.exp(-(diff / .10) ** 2 - (e / LIMIT) ** 4 * aisle - ((db - dv) / (.035 * dv)) ** 2) * ok
         acc += k * s; ws += k
     return it(acc / ws), m
 
